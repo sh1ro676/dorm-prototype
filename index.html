@@ -24,11 +24,12 @@
       <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>走动、上下台阶</dd></div>
       <div><dt><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>转头、抬头、低头</dd></div>
       <div><dt><kbd>E</kbd></dt><dd>与准星对准的物件交互，开关房门、镜柜门和洗衣机盖</dd></div>
-      <div><dt><kbd>L</kbd></dt><dd>开关附近的顶灯、电脑桌灯或右桌台灯</dd></div>
+      <div><dt><kbd>L</kbd></dt><dd>开关附近的灯，或坐下后开关风扇和加湿器</dd></div>
       <div><dt><kbd>F</kbd> <kbd>C</kbd></dt><dd>推拉对准或附近的椅子 · 坐下或起身</dd></div>
       <div><dt><kbd>E</kbd> <kbd>C</kbd></dt><dd>分别开合床帘 · 从最上面两级台阶上床，在床上躺下或坐起</dd></div>
       <div><dt><kbd>B</kbd></dt><dd>坐在床上时整理枕头和被子</dd></div>
-      <div><dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>在电脑桌坐下后使用电脑 · 写作业</dd></div>
+      <div><dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>坐下后使用该桌的两项功能，准星处会显示提示</dd></div>
+      <div><dt><kbd>P</kbd></dt><dd>拿起 3 号桌相机后拍照 · 回桌坐下按 1 放回</dd></div>
       <div><dt><kbd>V</kbd> <kbd>H</kbd></dt><dd>切换俯视全景 · 显示键位</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>关闭面板、退出全景或下床</dd></div>
     </dl>
@@ -38,6 +39,7 @@
     <span id="aim-action" class="aim-action" hidden></span>
   </div>
   <p id="feedback" class="feedback" role="status" hidden></p>
+  <p id="camera-hud" class="camera-hud" hidden></p>
   <section id="computer" class="computer" hidden aria-label="宿舍电脑">
     <div class="computer-top">
       <strong>宿舍电脑</strong>
@@ -66,6 +68,47 @@
     </div>
     <p class="desktop-hint">点击画面锁定鼠标；Esc 解锁鼠标，再按 Esc 退出</p>
   </section>
+  <dialog id="desk-panel" class="desk-panel" aria-labelledby="desk-panel-title">
+    <div class="computer-top">
+      <strong id="desk-panel-title"></strong>
+      <button id="desk-panel-close" type="button">关闭 · Esc</button>
+    </div>
+    <section id="desk-game" class="desk-panel-body" hidden>
+      <div id="desk-game-screen" class="desk-game-screen"></div>
+      <div class="desk-panel-actions">
+        <span id="desk-game-score" role="status"></span>
+        <button id="desk-game-restart" type="button">重新开始</button>
+      </div>
+      <div id="desk-game-controls" class="desk-directions" aria-label="掌机方向键">
+        <button type="button" data-direction="ArrowLeft" aria-label="向左">←</button>
+        <button type="button" data-direction="ArrowUp" aria-label="向上">↑</button>
+        <button type="button" data-direction="ArrowDown" aria-label="向下">↓</button>
+        <button type="button" data-direction="ArrowRight" aria-label="向右">→</button>
+      </div>
+    </section>
+    <section id="desk-journal" class="desk-panel-body" hidden>
+      <canvas id="desk-drawing-canvas" width="572" height="298" aria-label="在此画布上涂鸦"></canvas>
+      <div class="desk-panel-actions">
+        <div id="desk-brushes" class="desk-brushes" aria-label="画笔颜色">
+          <button type="button" data-ink="#345e73" aria-label="蓝色" aria-pressed="true"></button>
+          <button type="button" data-ink="#a34d4e" aria-label="红色" aria-pressed="false"></button>
+          <button type="button" data-ink="#496f4e" aria-label="绿色" aria-pressed="false"></button>
+        </div>
+        <button id="desk-clear-drawing" type="button">清空画布</button>
+      </div>
+      <label class="desk-note-label" for="desk-note">留言</label>
+      <textarea id="desk-note" rows="2" maxlength="110" placeholder="给舍友留一句话"></textarea>
+      <p id="desk-save-status" role="status"></p>
+    </section>
+    <section id="desk-photo" class="desk-panel-body" hidden>
+      <img id="desk-photo-image" alt="拍立得上拍到的宿舍场景">
+      <div class="desk-panel-actions">
+        <button id="desk-photo-prev" type="button">上一张</button>
+        <span id="desk-photo-index" aria-live="polite"></span>
+        <button id="desk-photo-next" type="button">下一张</button>
+      </div>
+    </section>
+  </dialog>
   <div id="os-drop" class="os-drop" aria-hidden="true"><p>松开鼠标载入 Windows 镜像</p></div>
   <p id="error" class="error" role="alert" hidden>浏览器未能启动三维场景。请在开启硬件加速的 Chrome 或 Edge 中重新打开。</p>
 </body>

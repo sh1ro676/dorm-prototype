@@ -7,7 +7,7 @@ import * as scene from "../src/scene/index.js";
 import { buildBalcony } from "../src/balcony/index.js";
 import { mergeStatic } from "../src/shared/parts.js";
 import {
-  balconyPanels, bathroomDoor, washerLid, mirrorDoors, canWalkBalcony, canSlideBalcony, swingDoorClearance
+  balconyPanels, bathroomDoor, slidingDoor, washerLid, mirrorDoors, canWalkBalcony, canSlideBalcony, swingDoorClearance
 } from "../src/balcony/layout.js";
 
 test("阳台门关闭阻挡两侧，打开后右侧可进出、左侧仍不可穿过", () => {
@@ -74,6 +74,31 @@ test("阳台模型可装配、合并，所有顶点有限，动态门位置与�
   assert.ok(mirrors.every(mirror => !mirror.visible));
 });
 
+test("阳台门外侧边框加宽，右扇拉手的凹槽在边框内", () => {
+  const root = new THREE.Scene();
+  buildBalcony(new THREE.Group(), new THREE.Group(), root, {
+    material: (color, roughness = .72, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra })
+  });
+  root.updateMatrixWorld(true);
+  const panels = balconyPanels();
+  const left = root.getObjectByName("balcony-leaf-0");
+  const right = root.getObjectByName("balcony-leaf-1");
+  const outerOffset = slidingDoor.width / 2 - .045;
+  function surfaceDepth(leaf, panel, x, face) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(panel.x + x, 1, panel.z + face * .08),
+      new THREE.Vector3(0, 0, -face));
+    const [hit] = ray.intersectObject(leaf, true);
+    assert.ok(hit);
+    return (hit.point.z - panel.z) * face;
+  }
+  for (const face of [-1, 1]) {
+    assert.ok(surfaceDepth(left, panels[0], -outerOffset, face) > .020);
+    assert.ok(surfaceDepth(right, panels[1], outerOffset - .030, face) > .020);
+    const depth = surfaceDepth(right, panels[1], outerOffset, face);
+    assert.ok(depth > 0 && depth < .005);
+  }
+});
+
 test("新设施真实留空：蹲厕低于地面、洗衣机内桶、三套牙具和两个空桶", () => {
   const solids = new THREE.Group(), walls = new THREE.Group(), root = new THREE.Scene();
   buildBalcony(solids, walls, root, {
@@ -119,7 +144,7 @@ async function interactionHarness(demo = "balcony") {
   };
   const source = await readFile(new URL("../src/interaction/index.js", import.meta.url), "utf8");
   const marker = "  requestAnimationFrame(frame);\n})();";
-  const normalized = source.replaceAll("\r\n", "\n");
+  const normalized = source.replaceAll("\r\n", "\n").replace('import { createDeskActivities } from "./desk-activities.js";\n', "");
   assert.ok(normalized.includes(marker));
   vm.runInNewContext(normalized.replace(marker,
     "  globalThis.app = { eye, state, canWalk, move, frame, targetAt, useAimedObject };\n})();"), sandbox);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { box, cylinder, group, tube } from "../shared/parts.js";
 import { frontBed, stationX } from "./furniture.js";
 
-export const deskLamp = { x: stationX + .220, y: .987, z: frontBed + .344, hx: .27, hy: .21, hz: .18 };
+export const deskLamp = { x: stationX + .220, y: 1.012, z: frontBed + .344, hx: .27, hy: .235, hz: .18 };
 const computerLightStrip = { x: -1.607, y: 1.303, z: frontBed - .141 };
 export const computerLampSwitch = { x: computerLightStrip.x + .031, y: computerLightStrip.y - .009,
   z: computerLightStrip.z + .250, hx: .047, hy: .038, hz: .051 };
@@ -50,22 +50,25 @@ export function buildDeskLamp(parent, materials) {
   const body = materials.material("#496a78", .46, { metalness: .32 });
   cylinder(lamp, body, 0, .012, 0, .087, .025, 1.07);
   cylinder(lamp, materials.black, .013, .027, .024, .014, .008);
-  tube(lamp, materials.steel, [[.036, .024, .022], [.036, .153, .023], [.005, .284, .023],
-    [-.055, .348, .018], [-.110, .348, .010]], .012, 20);
+  tube(lamp, materials.steel, [[.036, .024, .022], [.036, .153, .023], [.005, .334, .023],
+    [-.055, .398, .018], [-.110, .398, .010]], .012, 20);
   tube(lamp, materials.black, [[.076, .014, .008], [.115, .008, -.039], [.161, .006, -.097]],
     .0038, 10);
 
-  const head = group(lamp, -.106, .317, .010);
-  head.rotation.set(.50, 0, -.23);
+  const head = group(lamp, -.106, .367, .010);
   cylinder(head, body, 0, 0, 0, .053, .090, 1.78);
   const diffuser = new THREE.MeshBasicMaterial({ color: "#b8b7af", toneMapped: false });
-  cylinder(head, diffuser, 0, -.043, 0, .084, .006);
+  const diffuserY = -.043, diffuserHeight = .006;
+  cylinder(head, diffuser, 0, diffuserY, 0, .084, diffuserHeight);
 
   // A broad beam with soft falloff keeps the far end of the desktop lit.
   const beam = new THREE.SpotLight("#ffffff", 0, 2.35, 1.30, .60, .30);
-  beam.position.set(-.130, .266, -.004);
+  beam.position.y = diffuserY - diffuserHeight / 2;
   beam.target.position.set(-.190, -.006, -.474);
-  lamp.add(beam, beam.target);
+  const direction = beam.target.position.clone().sub(head.position).normalize();
+  head.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), direction);
+  head.add(beam);
+  lamp.add(beam.target);
   return on => {
     beam.intensity = on ? 2.7 : 0;
     diffuser.color.set(on ? "#ffffff" : "#b8b7af");

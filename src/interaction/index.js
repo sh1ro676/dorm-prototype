@@ -1,5 +1,7 @@
 // Player input, collision detection, interaction state and animation loop.
 // Loaded after dist/scene.js; the existing DormScene interface is unchanged.
+import { createDeskActivities } from "./desk-activities.js";
+
 "use strict";
 
 (() => {
@@ -7,6 +9,7 @@
   const aim = document.getElementById("aim");
   const aimAction = document.getElementById("aim-action");
   const feedback = document.getElementById("feedback");
+  const cameraHud = document.getElementById("camera-hud");
   const helpToggle = document.getElementById("help-toggle");
   const keyGuide = document.getElementById("key-guide");
   const computer = document.getElementById("computer");
@@ -47,9 +50,9 @@
   let bookTime = null;
   let drag = null;
   let statusUntil = 0;
-  let render, storagePanels, beds, desk;
+  let render, storagePanels, beds, desk, deskThemes, capturePhoto;
   try {
-    ({ render, storagePanels, beds, desk } = DormScene.context(canvas));
+    ({ render, storagePanels, beds, desk, deskThemes, capturePhoto } = DormScene.context(canvas));
   } catch (error) {
     document.getElementById("error").hidden = false;
     aim.hidden = true;
@@ -59,6 +62,10 @@
   state.storageOpen = storagePanels.map(() => 0);
   state.bedCurtains = beds.map(() => ({ aisle: 0, stair: 0 }));
   state.bedding = beds.map(() => 0);
+  const activities = deskThemes ? createDeskActivities(deskThemes, {
+    capturePhoto: () => capturePhoto(eye, state, performance.now()), message,
+    onOpen: () => { keyDown.clear(); setHelp(false); statusUntil = 0; }
+  }) : null;
 
   function clamp(value, low, high) {
     return Math.min(high, Math.max(low, value));
@@ -597,9 +604,15 @@
   }]));
 
   function updateHud(now) {
-    overviewButton.disabled = Boolean(transition) || !computer.hidden;
-    aim.hidden = state.overview || !computer.hidden;
-    feedback.hidden = now >= statusUntil || !computer.hidden;
+    const panelOpen = !computer.hidden || Boolean(activities?.open);
+    overviewButton.disabled = Boolean(transition) || panelOpen;
+    aim.hidden = state.overview || panelOpen;
+    feedback.hidden = now >= statusUntil || panelOpen;
+    cameraHud.hidden = !activities?.holdingCamera || state.overview || panelOpen;
+    if (!cameraHud.hidden) {
+      const cameraHint = state.seated?.index === 3 ? "P 拍照 · 1 放回相机" : "P 拍照";
+      if (cameraHud.textContent !== cameraHint) cameraHud.textContent = cameraHint;
+    }
     const command = targetAt();
     let text = "";
     if (command) {
@@ -609,6 +622,7 @@
       if (state.onBed?.lying) text = "C  坐起 · Esc 下床";
       else if (state.onBed) text = "E  床帘 · B 整理 · C 躺下 · Esc 下床";
       else if (upperStair()) text = "E  开合床帘 · C 上床";
+      else text = activities?.hint(state.seated?.index) ?? "";
     }
     aimAction.hidden = !text;
     if (aimAction.textContent !== text) aimAction.textContent = text;
@@ -721,7 +735,7 @@
   }
 
   function targetAt(clientX, clientY) {
-    if (state.overview || transition || !computer.hidden) return null;
+    if (state.overview || transition || !computer.hidden || activities?.open) return null;
     const stair = upperStair();
     if (onStairs() && !stair && !state.onBed) return null;
     let u = 0, v = 0;
@@ -749,6 +763,7 @@
         { ...book, y: book.y + .020, hx: .105, hy: .034, hz: .125, command: commands.book }
       );
     }
+    if (activities) targets.push(...activities.targets(state.seated?.index, eye));
     let nearest = Infinity;
     let selected = null;
     if (canUseDoor) {
@@ -801,7 +816,7 @@
       lockPointer();
       return;
     }
-    if (event.button !== 0 || transition || !computer.hidden) return;
+    if (event.button !== 0 || transition || !computer.hidden || activities?.open) return;
     drag = { x: event.clientX, y: event.clientY, total: 0 };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -855,6 +870,7 @@
       command.run();
       return;
     }
+    if (activities?.run(state.seated?.index, "L")) return;
     const light = roomPoints.find(point => point.key === "L" && canReach(point));
     if (light) light.run();
     else message("走近墙上开关或书桌灯");
@@ -864,6 +880,7 @@
     KeyE: useAimedObject,
     KeyB: tidyBedding,
     KeyL: toggleNearbyLight,
+    KeyP: () => activities?.shoot(),
     KeyF: () => {
       if (state.seated) {
         message("按 C 起身后再移动椅子");
@@ -898,30 +915,39 @@
     },
     Digit1: () => {
       if (state.seated === computerChair) useComputer();
-      else message("先在电脑桌前坐下");
+      else if (!activities?.run(state.seated?.index, "1")) {
+        const target = targetAt();
+        if (target?.id === "camera-pickup") target.run();
+        else message("先在一张书桌前坐下");
+      }
     },
     Digit2: () => {
       if (state.seated === computerChair) writeHomework();
-      else message("先在电脑桌前坐下");
+      else if (!activities?.run(state.seated?.index, "2")) message("先在一张书桌前坐下");
     }
   };
 
   window.addEventListener("keydown", event => {
     const { code } = event;
     if (code === "Escape") {
-      if (event.repeat) return;
+      if (event.repeat || (event.isComposing && activities?.open)) return;
       if (osMode) {
         if (document.pointerLockElement) document.exitPointerLock();
         else exitDesktopMode();
         return;
       }
-      if (!computer.hidden) exitComputer();
+      if (activities?.open) { event.preventDefault(); activities.close(); }
+      else if (!computer.hidden) exitComputer();
       else if (!keyGuide.hidden) setHelp(false);
       else if (state.overview) toggleOverview();
       else if (state.onBed) leaveBed();
       return;
     }
     if (osMode) return;
+    if (activities?.open) {
+      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing && activities.panelKey(code)) event.preventDefault();
+      return;
+    }
     if (!computer.hidden || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     if (movementKeys.includes(code)) {
       keyDown.add(code);
@@ -933,7 +959,7 @@
     else if (code === "KeyV") toggleOverview();
     else if (!state.overview && !transition) {
       const bedKey = (state.onBed || upperStair()) && (code === "KeyE" || code === "KeyC" || code === "KeyB");
-      if (!onStairs() || bedKey) shortcuts[code]?.();
+      if (!onStairs() || bedKey || code === "KeyP") shortcuts[code]?.();
     }
   });
   window.addEventListener("keyup", event => keyDown.delete(event.code));
@@ -1011,7 +1037,7 @@
         transition = null;
         done?.();
       }
-    } else if (computer.hidden) {
+    } else if (computer.hidden && !activities?.open) {
       move(dt);
     }
     if (bookTime !== null) {
@@ -1026,8 +1052,9 @@
       if (deskTexture) deskTexture.needsUpdate = true;
       state.osTick = (state.osTick || 0) + 1;
     }
+    activities?.update(now);
     updateHud(now);
-    render(eye, state);
+    render(eye, state, now);
     requestAnimationFrame(frame);
   }
   // ?demo=desk：演示与截图用，直接从电脑桌前坐下开始。

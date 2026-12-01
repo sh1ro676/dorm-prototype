@@ -1,5 +1,6 @@
 import { box, cylinder, group, tube } from "../shared/parts.js";
 import { randomFrom } from "../shared/materials.js";
+import { buildDeskProps } from "./desk-props.js";
 import { cabinetShell } from "./storage.js";
 
 export const frontBed = -1.72;
@@ -149,14 +150,15 @@ function deskNotice(station, m) {
   }
 }
 
-export function buildStation(parent, storage, m, palette, side, center, position) {
+export function buildStation(parent, storage, m, palette, side, center, position, addTheme) {
   const station = group(parent, -side * stationX, 0, center, side * Math.PI / 2);
   const wardrobe = center === frontBed ? -side * .79 : side * .79;
   const desk = -wardrobe * .28;
   guardrail(station, m);
   wardrobeCabinet(station, storage, m, wardrobe);
   bookshelf(station, m, desk, palette, position === 0);
-  box(station, m.desk, desk, .753, .006, 1.548, .065, .970, .011);
+  const desktopY = .753, desktopZ = .006, desktopThickness = .065;
+  box(station, m.desk, desk, desktopY, desktopZ, 1.548, desktopThickness, .970, .011);
   box(station, m.plyEdge, desk, .742, .479, 1.521, .019, .023, .005);
   box(station, m.wood, desk, .506, -.440, 1.538, .453, .053, .004);
   box(station, m.wood, wardrobe * .91, .193, -.116, .293, .044, .667, .004);
@@ -168,8 +170,9 @@ export function buildStation(parent, storage, m, palette, side, center, position
     cabinetShell(station, m, -wardrobe, .284, -.041, .387, [.038, .316, .626]);
     storage.door(station, { x: -wardrobe, y: .319, z: .400, width: .248, height: .548,
       hinge: -Math.sign(wardrobe), front: m.blueShade, label: "桌边柜" });
-    box(station, palette[position], desk + .236, .815, -.07, .306, .061, .218, .010).rotation.y = -.10;
-    box(station, m.softPaper, desk + .225, .824, -.081, .288, .028, .208, .005).rotation.y = -.10;
+    const surface = group(station, desk, desktopY + desktopThickness / 2, desktopZ);
+    buildDeskProps(surface, m, palette, position);
+    addTheme?.(surface, position);
   }
   return station;
 }

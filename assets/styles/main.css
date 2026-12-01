@@ -106,6 +106,21 @@ kbd {
   text-align: center;
   font-size: 14px;
 }
+.camera-hud {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  z-index: 1;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 7px 14px;
+  border: 1px solid #d9e8e72e;
+  border-radius: 8px;
+  background: #182021e3;
+  white-space: nowrap;
+  font-size: 13px;
+  pointer-events: none;
+}
 button {
   pointer-events: auto;
   border: 1px solid #a7cbd760;
@@ -148,6 +163,35 @@ button:disabled { opacity: .55; cursor: default; }
   padding: 22px;
   background: linear-gradient(145deg, #234959, #172a39);
 }
+.desk-panel {
+  width: min(550px, calc(100vw - 30px));
+  max-height: calc(100dvh - 26px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #69a9ba;
+  border-radius: 14px;
+  color: #ecf4f7;
+  background: #18313e;
+  box-shadow: 0 15px 70px #0009;
+}
+.desk-panel::backdrop { background: #0b121aa6; }
+.desk-panel-body { display: grid; gap: 12px; padding: 16px; }
+.desk-panel-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.desk-game-screen { width: min(100%, 340px); margin: auto; }
+.desk-game-screen canvas, #desk-drawing-canvas, #desk-photo-image { display: block; width: 100%; }
+.desk-game-screen canvas { border: 5px solid #324652; border-radius: 8px; }
+.desk-directions, .desk-brushes { display: flex; justify-content: center; gap: 7px; }
+.desk-directions button { min-width: 41px; }
+#desk-drawing-canvas { background: #fbf7ed; border-radius: 5px; cursor: crosshair; touch-action: none; }
+.desk-brushes button { width: 28px; height: 28px; padding: 0; background: #345e73; }
+.desk-brushes button:nth-child(2) { background: #a34d4e; }
+.desk-brushes button:nth-child(3) { background: #496f4e; }
+.desk-brushes button[aria-pressed="true"] { outline: 2px solid #e7efed; outline-offset: 2px; }
+.desk-note-label { font-size: 13px; }
+#desk-note { width: 100%; min-height: 62px; resize: vertical; padding: 8px; border: 1px solid #98bbc460; border-radius: 6px; font: inherit; }
+#desk-save-status { margin: 0; font-size: 12px; color: #c1dbdf; }
+#desk-save-status:empty { display: none; }
+#desk-photo-image { aspect-ratio: 8 / 5; object-fit: contain; border: 9px solid #fbf5e6; border-bottom-width: 24px; border-radius: 3px; }
 .file { background: #355d68; }
 #notes {
   margin-top: 15px;

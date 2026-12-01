@@ -15,7 +15,8 @@ function floor(parent, m) {
   slab.holes.push(opening);
   const geometry = new THREE.ExtrudeGeometry(slab, { depth: .15, bevelEnabled: false });
   geometry.rotateX(-Math.PI / 2);
-  mesh(parent, geometry, m.grout, 0, -.15, 0);
+  // Recess the grout 3 mm below the tile tops to prevent depth fighting.
+  mesh(parent, geometry, m.grout, 0, -.153, 0);
   const cut = { left: squatPan.x - .30, right: squatPan.x + .30,
     back: squatPan.z - .40, front: squatPan.z + .40 };
   function tile(left, right, back, front, material) {
@@ -126,18 +127,53 @@ function bathroom(parent, m) {
   for (let i = 0; i < 5; i++) box(parent, m.dark, -1.72 + i * .02, .022, -8.19, .006, .003, .085);
 }
 
+function recessedPullStile(leaf, m, x, width, height, depth) {
+  function slot(path, radius) {
+    const halfStraight = .052;
+    path.absarc(0, halfStraight, radius, 0, Math.PI, false);
+    path.absarc(0, -halfStraight, radius, Math.PI, 2 * Math.PI, false);
+    path.closePath();
+    return path;
+  }
+
+  const openingRadius = .022;
+  const stile = new THREE.Shape([
+    new THREE.Vector2(-width / 2, -height / 2), new THREE.Vector2(width / 2, -height / 2),
+    new THREE.Vector2(width / 2, height / 2), new THREE.Vector2(-width / 2, height / 2)
+  ]);
+  stile.holes.push(slot(new THREE.Path(), openingRadius));
+  const extrusion = { bevelEnabled: false, curveSegments: 8 };
+  mesh(leaf, new THREE.ExtrudeGeometry(stile, { ...extrusion, depth }), m.frame, x, 1, -depth / 2);
+
+  // The backing divides the opening into two recessed finger pulls.
+  box(leaf, m.dark, x, 1, 0, .046, .152, .008);
+  const rim = slot(new THREE.Shape(), openingRadius - .0002);
+  rim.holes.push(slot(new THREE.Path(), .018));
+  const rimGeometry = new THREE.ExtrudeGeometry(rim, { ...extrusion, depth: .003 });
+  for (const face of [-1, 1]) {
+    const trim = mesh(leaf, rimGeometry, m.aluminum, x, 1, face * (depth / 2 - .004));
+    trim.rotation.y = face === 1 ? 0 : Math.PI;
+  }
+}
+
 function doors(parent, m) {
-  const panels = balconyPanels();
-  const leaves = panels.map(panel => {
+  const outerStileWidth = .090, meetingStileWidth = .032;
+  const stileHeight = 1.91, frameDepth = .041;
+  const halfWidth = slidingDoor.width / 2;
+  const leaves = balconyPanels().map((panel, index) => {
     const leaf = group(parent, panel.x, 0, panel.z);
-    leaf.name = `balcony-leaf-${panel.index ?? panels.indexOf(panel)}`;
-    for (const x of [-slidingDoor.width / 2 + .016, slidingDoor.width / 2 - .016]) {
-      box(leaf, m.frame, x, 1, 0, .032, 1.91, .041, .003);
-    }
-    for (const y of [.060, 1.94]) box(leaf, m.frame, 0, y, 0, slidingDoor.width, .032, .041, .003);
-    mesh(leaf, new THREE.PlaneGeometry(.779, 1.848), m.glass, 0, 1, 0, false);
-    for (const face of [-1, 1]) tube(leaf, m.rail,
-      [[-.35, .94, face * .026], [-.35, .96, face * .055], [-.35, 1.07, face * .055], [-.35, 1.09, face * .026]], .009);
+    leaf.name = `balcony-leaf-${index}`;
+    const moving = index === 1;
+    const outerSide = moving ? 1 : -1;
+    const outerX = outerSide * (halfWidth - outerStileWidth / 2);
+    const meetingX = -outerSide * (halfWidth - meetingStileWidth / 2);
+    if (moving) recessedPullStile(leaf, m, outerX, outerStileWidth, stileHeight, frameDepth);
+    else box(leaf, m.frame, outerX, 1, 0, outerStileWidth, stileHeight, frameDepth, .003);
+    box(leaf, m.frame, meetingX, 1, 0, meetingStileWidth, stileHeight, frameDepth, .003);
+    for (const y of [.060, 1.94]) box(leaf, m.frame, 0, y, 0, slidingDoor.width, .032, frameDepth, .003);
+    const glassWidth = slidingDoor.width - outerStileWidth - meetingStileWidth;
+    const glassX = -outerSide * (outerStileWidth - meetingStileWidth) / 2;
+    mesh(leaf, new THREE.PlaneGeometry(glassWidth, 1.848), m.glass, glassX, 1, 0, false);
     return leaf;
   });
   const d = bathroomDoor;

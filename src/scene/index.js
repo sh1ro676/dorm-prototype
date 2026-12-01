@@ -14,6 +14,7 @@ import {
   frontBed, rearBed, stairs, stairTreads, stationX
 } from "../furniture/furniture.js";
 import { buildComputerDeskLight, buildDeskLamp, buildLightSwitch, computerLampSwitch, deskLamp } from "../furniture/room-fixtures.js";
+import { buildDeskTheme } from "../furniture/desk-themes.js";
 import { buildDeskInteraction, deskPosition } from "../desktop/desk-model.js";
 import { buildBalcony } from "../balcony/index.js";
 import { balcony } from "../balcony/layout.js";
@@ -258,6 +259,8 @@ export function context(canvas) {
   const distanceFog = new THREE.Fog("#b8c5d1", 8.7, 17);
   scene.fog = distanceFog;
   const camera = new THREE.PerspectiveCamera(fieldOfView * 180 / Math.PI, 1, .035, 30);
+  scene.add(camera);
+  const cameraGrip = group(camera, .27, -.205, -.49);
   const materials = makeMaterials();
   const palette = ["#657575", "#859155", "#b0a29e", "#696f8a", "#d5bf8d", "#83433f", "#32363a"].map(color => materials.material(color));
   const solids = new THREE.Group();
@@ -271,13 +274,25 @@ export function context(canvas) {
   mergeStatic(exterior, exteriorModel);
   const storage = createStorage(scene, materials);
   const beds = [];
+  const deskThemes = {};
+  let desksDirty = false;
+  const invalidateDesks = (shadows = false) => {
+    desksDirty = true;
+    if (shadows) renderer.shadowMap.needsUpdate = true;
+  };
+  const addTheme = (surface, index) => {
+    const mount = group(scene);
+    surface.getWorldPosition(mount.position);
+    surface.getWorldQuaternion(mount.quaternion);
+    deskThemes[index] = buildDeskTheme(mount, materials, index, invalidateDesks, cameraGrip);
+  };
   for (const side of [1, -1]) {
     const index = side === 1 ? 0 : 2;
     entryCabinet(solids, storage, materials, side);
-    const front = buildStation(solids, storage, materials, palette, side, frontBed, index);
+    const front = buildStation(solids, storage, materials, palette, side, frontBed, index, addTheme);
     beds.push(buildUpperBed(front, scene, materials, index, 1));
     buildStairs(solids, storage, materials, stairs.find(stair => stair.side === -side));
-    const rear = buildStation(solids, storage, materials, palette, side, rearBed, index + 1);
+    const rear = buildStation(solids, storage, materials, palette, side, rearBed, index + 1, addTheme);
     beds.push(buildUpperBed(rear, scene, materials, index + 1, -1));
   }
   mergeStatic(solids, scene);
@@ -301,13 +316,19 @@ export function context(canvas) {
 
   let width = 0, height = 0, density = 0, previousFrame = null;
   let previousShadowPose = null, previousOverview = null;
+  let themeFrame = -Infinity;
+  const animatedDesks = Object.values(deskThemes);
   canvas.addEventListener("webglcontextrestored", () => {
     previousFrame = null;
     renderer.shadowMap.needsUpdate = true;
   });
-  function render(eye, state) {
+  function render(eye, state, now = performance.now(), capture = false) {
     const nextWidth = canvas.clientWidth, nextHeight = canvas.clientHeight;
     if (!nextWidth || !nextHeight) return;
+    if (now - themeFrame >= 32) {
+      themeFrame = now;
+      for (const theme of animatedDesks) desksDirty = theme.update(now) || desksDirty;
+    }
     const nextDensity = Math.min(window.devicePixelRatio, 1.40);
     const resized = width !== nextWidth || height !== nextHeight || density !== nextDensity;
     const shadowPose = [...state.chairPositions, state.book, state.doorAngle, state.balconyOpen, state.bathroomAngle,
@@ -315,8 +336,9 @@ export function context(canvas) {
       ...state.storageOpen, ...state.bedCurtains.flatMap(curtains => [curtains.aisle, curtains.stair]), ...state.bedding];
     const frame = [eye.x, eye.y, eye.z, eye.pitch, eye.yaw, state.screenOn, state.ink, state.deskLampOn,
       state.overview, state.overviewYaw, state.overviewPitch, state.osTick || 0, ...shadowPose];
-    if (!resized && previousFrame?.every((value, index) => value === frame[index])) return;
+    if (!capture && !desksDirty && !resized && previousFrame?.every((value, index) => value === frame[index])) return;
     previousFrame = frame;
+    desksDirty = false;
     if (resized) {
       width = nextWidth;
       height = nextHeight;
@@ -324,6 +346,7 @@ export function context(canvas) {
       renderer.setPixelRatio(density);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
+      cameraGrip.position.x = Math.min(.27, camera.aspect * .21);
       effects?.setPixelRatio(density);
       effects?.setSize(width, height);
     }
@@ -339,6 +362,7 @@ export function context(canvas) {
       renderer.shadowMap.needsUpdate = true;
     }
     setView(camera, eye, state);
+    cameraGrip.visible = !state.overview && !capture;
     chairModels.forEach((model, index) => { model.position.x = state.chairPositions[index]; });
     entrance.rotation.y = state.doorAngle;
     balconyModel.update(state);
@@ -358,5 +382,22 @@ export function context(canvas) {
     if (effects) effects.render();
     else renderer.render(scene, camera);
   }
-  return { render, storagePanels: storage.panels, beds, desk };
+  function capturePhoto(eye, state, now) {
+    // Read the frame in the same task as the forced WebGL render.
+    try {
+      render(eye, state, now, true);
+      const photo = document.createElement("canvas");
+      photo.width = 384;
+      photo.height = 240;
+      const scale = Math.min(canvas.width / photo.width, canvas.height / photo.height);
+      if (!scale) return null;
+      const w = photo.width * scale, h = photo.height * scale;
+      photo.getContext("2d").drawImage(canvas, (canvas.width - w) / 2, (canvas.height - h) / 2,
+        w, h, 0, 0, photo.width, photo.height);
+      return photo.toDataURL("image/jpeg", .82);
+    } finally {
+      invalidateDesks();
+    }
+  }
+  return { render, storagePanels: storage.panels, beds, desk, deskThemes, capturePhoto };
 }
