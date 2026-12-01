@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { box, cylinder, group, mesh, tube } from "../shared/parts.js";
-import { balcony, balconyPanels, bathroomDoor, slidingDoor, squatPan } from "./layout.js";
+import { balcony, balconyPanels, bathroomDoors, partitionZ, slidingDoor, squatPan } from "./layout.js";
 import { buildSquatPan, buildWasher, buildMirrorCabinet, buildBuckets } from "./fixtures.js";
 import { buildLaundry } from "./laundry.js";
 
@@ -54,17 +54,25 @@ function architecture(parent, enclosure, m) {
         (start + end) / 2, .016, .120, end - start - .006);
     }
   }
-  // Bathroom is one enclosed wet room, with a side-facing door into the balcony.
+  // Wet area: shower room on the left (near the dorm), toilet room on the right
+  // (near the rail), divided by a full-height partition with two doors.
   box(parent, m.grout, -1.20, 1.46, -6.55, 1.50, 2.92, .11);
   box(parent, m.tile, -1.20, 1.46, -6.612, 1.49, 2.92, .014);
   box(enclosure, m.tile, -1.943, 1.46, -7.55, .015, 2.92, 1.89);
   box(enclosure, m.tile, -1.20, 1.46, -8.50, 1.50, 2.92, .10);
-  for (const [z, depth] of [[-8.085, .83], [-6.66, .22]]) {
+  // Side wall (x = -.45) with a door opening for each room.
+  for (const [z, depth] of [[-6.625, .15], [-7.535, .27], [-8.435, .13]]) {
     box(parent, m.grout, -.45, 1.46, z, .11, 2.92, depth);
     box(parent, m.tile, -.512, 1.46, z, .014, 2.92, depth);
   }
-  box(parent, m.grout, -.45, 2.56, -7.22, .11, .72, .90);
-  box(parent, m.tile, -.512, 2.56, -7.22, .014, .72, .90);
+  // Lintels above the two doorways.
+  for (const door of bathroomDoors) {
+    box(parent, m.grout, -.45, 2.485, door.z - door.width / 2, .11, .87, door.width);
+    box(parent, m.tile, -.512, 2.485, door.z - door.width / 2, .014, .87, door.width);
+  }
+  // Partition between the shower room and the toilet room.
+  box(parent, m.grout, -1.20, 1.46, partitionZ, 1.50, 2.92, .10);
+  for (const z of [partitionZ + .056, partitionZ - .056]) box(parent, m.tile, -1.20, 1.46, z, 1.49, 2.92, .012);
   // Tile joints on the wet-room interior; no loose bathroom accessories.
   for (let y = .30; y < 2.92; y += .30) {
     box(enclosure, m.joint, -1.932, y, -7.55, .003, .004, 1.88);
@@ -107,25 +115,28 @@ function washbasin(parent, m) {
 }
 
 function bathroom(parent, m) {
+  // Toilet room (right): recessed squat pan and a low cistern ledge at the back.
   buildSquatPan(parent, m);
   box(parent, m.ceramic, -1.20, .91, -8.35, .41, .42, .17, .032);
   box(parent, m.ceramic, -1.20, 1.13, -8.35, .43, .035, .19, .009);
   cylinder(parent, m.chrome, -1.20, 1.153, -8.35, .025, .008);
   tube(parent, m.pipe, [[-1.20, .71, -8.35], [-1.20, .15, -8.35], [-1.20, .085, -8.26]], .025);
-  // Mixer, flexible hose, slide rail and hand-held shower on the left wall.
-  tube(parent, m.chrome, [[-1.88, .96, -7.65], [-1.82, .96, -7.65], [-1.82, .96, -7.45]], .025);
-  box(parent, m.chrome, -1.79, 1.01, -7.55, .10, .018, .05, .006);
-  tube(parent, m.chrome, [[-1.87, 1.32, -7.65], [-1.87, 2.05, -7.65]], .010);
-  tube(parent, m.hose, [[-1.81, .94, -7.59], [-1.68, .63, -7.58], [-1.64, .60, -7.70], [-1.69, 1.30, -7.72], [-1.82, 1.88, -7.65]], .011);
-  tube(parent, m.chrome, [[-1.84, 1.80, -7.65], [-1.81, 1.94, -7.65], [-1.70, 2.01, -7.65]], .020);
-  const head = cylinder(parent, m.chrome, -1.69, 2.015, -7.65, .045, .024);
-  head.rotation.z = -.8;
-  const spray = cylinder(parent, m.dark, -1.677, 2.002, -7.65, .038, .004);
-  spray.rotation.z = -.8;
   box(parent, m.chrome, -1.20, 1.58, -8.30, .56, .018, .25, .005);
   box(parent, m.chrome, -1.20, 1.46, -8.39, .56, .025, .025, .004);
-  box(parent, m.chrome, -1.68, .012, -8.19, .12, .015, .12, .008);
-  for (let i = 0; i < 5; i++) box(parent, m.dark, -1.72 + i * .02, .022, -8.19, .006, .003, .085);
+  // Shower room (left): mixer, flexible hose, slide rail, hand-held head and a drain.
+  const showerZ = -7.00;
+  tube(parent, m.chrome, [[-1.88, .96, showerZ], [-1.82, .96, showerZ], [-1.82, .96, showerZ + .20]], .025);
+  box(parent, m.chrome, -1.79, 1.01, showerZ + .10, .10, .018, .05, .006);
+  tube(parent, m.chrome, [[-1.87, 1.32, showerZ], [-1.87, 2.05, showerZ]], .010);
+  tube(parent, m.hose, [[-1.81, .94, showerZ + .06], [-1.68, .63, showerZ + .07],
+    [-1.64, .60, showerZ - .05], [-1.69, 1.30, showerZ - .07], [-1.82, 1.88, showerZ]], .011);
+  tube(parent, m.chrome, [[-1.84, 1.80, showerZ], [-1.81, 1.94, showerZ], [-1.70, 2.01, showerZ]], .020);
+  const head = cylinder(parent, m.chrome, -1.69, 2.015, showerZ, .045, .024);
+  head.rotation.z = -.8;
+  const spray = cylinder(parent, m.dark, -1.677, 2.002, showerZ, .038, .004);
+  spray.rotation.z = -.8;
+  box(parent, m.chrome, -1.68, .012, showerZ + .28, .12, .015, .12, .008);
+  for (let i = 0; i < 5; i++) box(parent, m.dark, -1.72 + i * .02, .022, showerZ + .28, .006, .003, .085);
 }
 
 function recessedPullStile(leaf, m, x, width, height, depth) {
@@ -177,24 +188,31 @@ function doors(parent, m) {
     mesh(leaf, new THREE.PlaneGeometry(glassWidth, 1.848), m.glass, glassX, 1, 0, false);
     return leaf;
   });
-  const d = bathroomDoor;
-  const bath = group(parent, d.x, 0, d.z, d.yaw);
-  bath.name = "bathroom-door";
-  box(bath, m.frosted, -d.width / 2, 1.29, 0, d.width - .055, 1.65, .018, .004);
-  for (const x of [-d.width + .016, -.016]) box(bath, m.aluminum, x, 1.095, 0, .032, d.height, .04, .003);
-  for (const y of [.036, .42, 2.153]) box(bath, m.aluminum, -d.width / 2, y, 0, d.width, .035, .04, .003);
-  box(bath, m.dark, -d.width / 2, .223, 0, d.width - .05, .34, .02);
-  for (let y = .075; y < .40; y += .034) {
-    const louver = box(bath, m.aluminum, -d.width / 2, y, 0, d.width - .05, .019, .033);
-    louver.rotation.x = -.35;
+  const bathDoors = bathroomDoors.map(d => {
+    const bath = group(parent, d.x, 0, d.z, d.yaw);
+    bath.name = d.id;
+    box(bath, m.frosted, -d.width / 2, 1.20, 0, d.width - .05, 1.58, .018, .004);
+    for (const x of [-d.width + .016, -.016]) box(bath, m.aluminum, x, 1.04, 0, .030, d.height, .04, .003);
+    for (const y of [.036, .38, 2.068]) box(bath, m.aluminum, -d.width / 2, y, 0, d.width, .032, .04, .003);
+    box(bath, m.dark, -d.width / 2, .20, 0, d.width - .05, .30, .02);
+    for (let y = .07; y < .36; y += .034) {
+      const louver = box(bath, m.aluminum, -d.width / 2, y, 0, d.width - .05, .018, .033);
+      louver.rotation.x = -.35;
+    }
+    for (const face of [-1, 1]) {
+      box(bath, m.chrome, -d.width + .06, 1.00, face * .027, .030, .13, .014, .005);
+      tube(bath, m.chrome, [[-d.width + .06, 1.05, face * .035], [-d.width + .06, 1.05, face * .062],
+        [-d.width + .14, 1.05, face * .062]], .009);
+    }
+    return bath;
+  });
+  // Door frames: jambs on both sides of each opening plus the header.
+  for (const door of bathroomDoors) {
+    for (const z of [door.z + .018, door.z - door.width - .018])
+      box(parent, m.aluminum, -.45, 1.10, z, .125, 2.14, .034, .003);
+    box(parent, m.aluminum, -.45, 2.10, door.z - door.width / 2, .125, .034, door.width + .07, .003);
   }
-  for (const face of [-1, 1]) {
-    box(bath, m.chrome, -.79, 1.02, face * .027, .034, .14, .014, .005);
-    tube(bath, m.chrome, [[-.79, 1.06, face * .035], [-.79, 1.06, face * .065], [-.69, 1.06, face * .065]], .010);
-  }
-  for (const z of [-6.755, -7.685]) box(parent, m.aluminum, -.45, 1.105, z, .125, 2.21, .035, .003);
-  box(parent, m.aluminum, -.45, 2.195, -7.22, .125, .035, .965, .003);
-  return { leaves, bath };
+  return { leaves, bathDoors };
 }
 
 export function buildBalcony(solids, enclosure, scene, materials) {
@@ -214,7 +232,11 @@ export function buildBalcony(solids, enclosure, scene, materials) {
     brush: mat("#e6e9ce", .7), toothpaste: mat("#b5dfe6", .4), pasteLabel: mat("#6bbabe", .5),
     bucket: ["#c7463c", "#4c8294"].map(c => mat(c, .38)),
     laundry: color => new THREE.MeshStandardMaterial({ color, roughness: .9, side: THREE.DoubleSide }),
-    detergentBody: mat("#a8cfdf", .34), detergentCap: mat("#3f7f93", .45), detergentLabel: mat("#e8f2f4", .62),
+    detergentBody: new THREE.MeshStandardMaterial({ color: "#cfe6f2", roughness: .22, metalness: .05,
+      transparent: true, opacity: .72 }),
+    detergentLiquid: mat("#2f6ba8", .30),
+    detergentCap: mat("#1d5fa8", .42), detergentHandle: mat("#b7d6e8", .30),
+    detergentLabel: mat("#f4f8f9", .62), detergentLabelBlue: mat("#1d5fa8", .50),
     rod: mat("#b9c0bd", .35, { metalness: .72 }), rodBracket: mat("#9aa3a1", .4, { metalness: .6 }),
     hanger: mat("#c9d0d2", .3, { metalness: .7 }),
     frosted: mat("#c5dcda", .45),
@@ -224,7 +246,7 @@ export function buildBalcony(solids, enclosure, scene, materials) {
   architecture(solids, enclosure, m);
   washbasin(solids, m);
   bathroom(solids, m);
-  const { leaves, bath } = doors(scene, m);
+  const { leaves, bathDoors } = doors(scene, m);
   const washer = buildWasher(solids, scene, m);
   const cabinet = buildMirrorCabinet(solids, scene, m);
   buildBuckets(solids, m);
@@ -232,14 +254,20 @@ export function buildBalcony(solids, enclosure, scene, materials) {
   const light = new THREE.PointLight("#e8e6db", 5, 4.0, 2);
   light.position.set(.30, 2.58, -7.38);
   scene.add(light);
-  const bathLight = new THREE.PointLight("#fff1d6", 3, 2.6, 2);
-  bathLight.position.set(-1.20, 2.58, -7.57);
-  scene.add(bathLight);
-  box(enclosure, m.ceramic, -1.20, 2.88, -7.57, .23, .06, .23, .025);
+  // One lamp for each wet room, now that the shower and toilet are separate.
+  for (const [z, intensity] of [[-7.05, 2.6], [-8.02, 2.6]]) {
+    const bathLight = new THREE.PointLight("#fff1d6", intensity, 2.3, 2);
+    bathLight.position.set(-1.20, 2.58, z);
+    scene.add(bathLight);
+    box(enclosure, m.ceramic, -1.20, 2.88, z, .23, .06, .23, .025);
+  }
   return {
     update(state) {
       leaves[1].position.x = balconyPanels(state.balconyOpen ?? 0)[1].x;
-      bath.rotation.y = bathroomDoor.yaw + (state.bathroomAngle ?? 0);
+      const angles = state.bathroomAngles ?? [0, 0];
+      bathDoors.forEach((bath, index) => {
+        bath.rotation.y = bathroomDoors[index].yaw + (angles[index] ?? 0);
+      });
       washer.setOpen(state.washerOpen ?? 0);
       cabinet.update(state.mirrorOpen, state.overview);
       laundry.update(state);

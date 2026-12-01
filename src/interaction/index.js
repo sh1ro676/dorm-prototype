@@ -19,6 +19,8 @@ import { createDeskActivities } from "./desk-activities.js";
   const notes = document.getElementById("notes");
   const overviewButton = document.getElementById("overview-toggle");
   const desktop = document.getElementById("desktop");
+  const desktopCanvas = document.getElementById("desktop-canvas");
+  const desktopRestart = document.getElementById("desktop-restart");
   const desktopState = document.getElementById("desktop-state");
   const desktopLock = document.getElementById("desktop-lock");
   const desktopExit = document.getElementById("desktop-exit");
@@ -28,7 +30,7 @@ import { createDeskActivities } from "./desk-activities.js";
   const osFile = document.getElementById("os-file");
   const osDrop = document.getElementById("os-drop");
   const { room, chairs, door, colliders, screen, book, ceilingSwitch, computerLampSwitch,
-    deskLamp, stairs, stairTreads, balconyPanels, bathroomDoor, balconyFixtures, canWalkBalcony, canSlideBalcony,
+    deskLamp, stairs, stairTreads, balconyPanels, bathroomDoors, balconyFixtures, canWalkBalcony, canSlideBalcony,
     laundryLayout, washDuration } = DormScene;
   const computerChair = chairs[0];
   const rightDeskChair = chairs[2];
@@ -37,9 +39,9 @@ import { createDeskActivities } from "./desk-activities.js";
   const eye = { x: .10, y: standingY, z: room.frontZ + .95, yaw: 0, pitch: -.047 };
   const state = {
     chairPositions: chairs.map(chair => chair.pushed), doorAngle: door.openAngle, seated: null, screenOn: false, book: 0, ink: 0,
-    ceilingOn: true, deskLampOn: false, computerLampOn: true, balconyOpen: 0, bathroomAngle: 0,
+    ceilingOn: true, deskLampOn: false, computerLampOn: true, balconyOpen: 0, bathroomAngles: [0, 0],
     washerOpen: 0, mirrorOpen: [0, 0, 0],
-    laundry: { bucket: 1, carrying: 0, washer: 0, detergent: 0, wash: 0, washStart: null, washed: 0, drying: 0 },
+    laundry: { bucket: 1, carrying: 0, washer: 0, detergent: 0, bottle: 1, wash: 0, washStart: null, washed: 0, drying: 0 },
     onBed: null, overview: false, overviewYaw: -.72, overviewPitch: .65, osTick: 0
   };
   const keyDown = new Set();
@@ -144,7 +146,7 @@ import { createDeskActivities } from "./desk-activities.js";
     if (z > room.frontZ - .16) return z < room.frontZ + 1.17 && Math.abs(x) < room.entryHalfWidth - playerRadius;
     // Start before the inner sliding track plus the player's radius, so approaching
     // a closed leaf never leaves the player intersecting its opening sweep.
-    if (z < room.backZ + .35) return canWalkBalcony(x, z, state.balconyOpen, state.bathroomAngle, playerRadius);
+    if (z < room.backZ + .35) return canWalkBalcony(x, z, state.balconyOpen, state.bathroomAngles, playerRadius);
     const lane = stairLane(x, z);
     return Math.abs(x) < room.halfWidth - playerRadius &&
       z > room.backZ + playerRadius &&
@@ -210,9 +212,22 @@ import { createDeskActivities } from "./desk-activities.js";
       Math.abs(eye.z + 6.15) < 1.15 && Math.abs(eye.x) < 1.12;
   }
 
-  function nearBathroomDoor() {
+  function nearBathroomDoor(door, index) {
     return !state.seated && !state.onBed && !onStairs() &&
-      eye.z < -6.65 && doorClearance(eye.x, eye.z, bathroomDoor, state.bathroomAngle) < 1.28;
+      eye.z < -6.65 && doorClearance(eye.x, eye.z, door, state.bathroomAngles[index]) < 1.28;
+  }
+
+  function nearestBathroomDoor() {
+    let best = null, distance = 1.28;
+    bathroomDoors.forEach((door, index) => {
+      if (!nearBathroomDoor(door, index)) return;
+      const clearance = doorClearance(eye.x, eye.z, door, state.bathroomAngles[index]);
+      if (clearance < distance) {
+        distance = clearance;
+        best = index;
+      }
+    });
+    return best;
   }
 
   function toggleBalconyDoor() {
@@ -225,10 +240,12 @@ import { createDeskActivities } from "./desk-activities.js";
     animate(state, { balconyOpen: end }, 560);
   }
 
-  function toggleBathroomDoor() {
-    if (transition || !nearBathroomDoor()) return;
-    const end = state.bathroomAngle === 0 ? bathroomDoor.openAngle : 0;
-    if (canSwing(bathroomDoor, state.bathroomAngle, end)) animate(state, { bathroomAngle: end }, 480);
+  function toggleBathroomDoor(index) {
+    const door = bathroomDoors[index];
+    if (transition || !nearBathroomDoor(door, index)) return;
+    const current = state.bathroomAngles[index];
+    const end = current === 0 ? door.openAngle : 0;
+    if (canSwing(door, current, end)) animate(state.bathroomAngles, { [index]: end }, 480);
   }
 
   function doorAction() {
@@ -300,29 +317,50 @@ import { createDeskActivities } from "./desk-activities.js";
       Math.hypot(eye.x - x, eye.z - z) < reach;
   }
 
+  const carriedLabels = { 1: "手上：脏衣服", 2: "手上：洗好的衣服", 3: "手上：洗衣液" };
+
   function takeDirtyClothes() {
     const laundry = state.laundry;
     if (transition || !nearLaundry(laundryLayout.bucket.x, laundryLayout.bucket.z, 1.4)) return;
-    if (laundry.carrying !== 0) { message("手上已经拿着衣服了"); return; }
+    if (laundry.carrying !== 0) { message("手上已经拿着东西了"); return; }
     if (laundry.bucket === 0) { message("桶里没有衣服了"); return; }
     laundry.bucket = 0;
     laundry.carrying = 1;
     message("拿到脏衣服：打开洗衣机盖把它放进去");
   }
 
-  function addDetergent() {
+  // 拿起洗衣液（蓝月亮那种大瓶），走到洗衣机旁再倒进去。
+  function takeDetergent() {
     const laundry = state.laundry;
     if (transition || !nearLaundry(laundryLayout.detergent.x, laundryLayout.detergent.z, 1.3)) return;
     if (laundry.detergent === 1) { message("洗衣液已经倒过了"); return; }
+    if (laundry.bottle === 0) { message("洗衣液已经在手上了"); return; }
+    if (laundry.carrying !== 0) { message("手上已经拿着东西了，先放下再拿洗衣液"); return; }
+    laundry.bottle = 0;
+    laundry.carrying = 3;
+    message("拿起洗衣液：走到洗衣机旁按 E 倒进去");
+  }
+
+  function pourDetergent() {
+    const laundry = state.laundry;
+    if (transition) return;
+    if (laundry.carrying !== 3) { message("手上没有洗衣液"); return; }
+    if (!nearLaundry(laundryLayout.washer.x, laundryLayout.washer.z, 1.5)) {
+      message("走到洗衣机旁再倒洗衣液");
+      return;
+    }
+    laundry.carrying = 0;
+    laundry.bottle = 1;
     laundry.detergent = 1;
-    message("往洗衣机里倒了一盖洗衣液");
+    message("往洗衣机里倒了一盖洗衣液，瓶子放回台面");
   }
 
   function loadWasherClothes() {
     const laundry = state.laundry;
     if (transition || !nearLaundry(laundryLayout.washer.x, laundryLayout.washer.z, 1.5)) return;
     if (laundry.carrying !== 1) {
-      message(laundry.carrying === 2 ? "手上是洗好的衣服，先晾起来" : "先到桶里拿脏衣服");
+      message(laundry.carrying === 2 ? "手上是洗好的衣服，先晾起来"
+        : laundry.carrying === 3 ? "手上拿着洗衣液，先倒进去" : "先到桶里拿脏衣服");
       return;
     }
     if (state.washerOpen === 0) { message("先按 E 打开洗衣机盖"); return; }
@@ -361,8 +399,10 @@ import { createDeskActivities } from "./desk-activities.js";
   }
 
   function useWasherDrum() {
-    if (state.laundry.carrying === 1) loadWasherClothes();
-    else if (state.laundry.washer > 0) takeWashedClothes();
+    const laundry = state.laundry;
+    if (laundry.carrying === 3) pourDetergent();
+    else if (laundry.carrying === 1) loadWasherClothes();
+    else if (laundry.washer > 0) takeWashedClothes();
     else message("洗衣机是空的：先从桶里拿脏衣服");
   }
 
@@ -370,14 +410,15 @@ import { createDeskActivities } from "./desk-activities.js";
     const laundry = state.laundry;
     if (transition || !nearLaundry(laundryLayout.rod.x, laundryLayout.rod.z, 1.9)) return;
     if (laundry.drying === 1) {
-      if (laundry.carrying !== 0) { message("手上已经拿着衣服了"); return; }
+      if (laundry.carrying !== 0) { message("手上已经拿着东西了"); return; }
       laundry.drying = 0;
       laundry.carrying = 2;
       message("把晾着的衣服收了下来");
       return;
     }
     if (laundry.carrying !== 2) {
-      message(laundry.carrying === 1 ? "手上是脏衣服，先洗干净" : "没有可以晾的衣服");
+      message(laundry.carrying === 1 ? "手上是脏衣服，先洗干净"
+        : laundry.carrying === 3 ? "手上是洗衣液，先倒进洗衣机" : "没有可以晾的衣服");
       return;
     }
     laundry.carrying = 0;
@@ -543,11 +584,28 @@ import { createDeskActivities } from "./desk-activities.js";
   function lockPointer() {
     if (document.pointerLockElement) return;
     try {
-      const result = canvas.requestPointerLock();
+      const target = osMode ? desktopCanvas : canvas;
+      const result = target.requestPointerLock();
       if (result?.catch) result.catch(() => {});
     } catch {
       // 个别浏览器不支持指针锁定，退化成直接点击操作
     }
+  }
+
+  function sizeDesktopCanvas() {
+    const density = Math.min(window.devicePixelRatio || 1, 1.5);
+    const width = Math.max(1, Math.round((desktopCanvas.clientWidth || window.innerWidth) * density));
+    const height = Math.max(1, Math.round((desktopCanvas.clientHeight || window.innerHeight) * density));
+    if (desktopCanvas.width !== width || desktopCanvas.height !== height) {
+      desktopCanvas.width = width;
+      desktopCanvas.height = height;
+    }
+  }
+
+  function paintDesktop() {
+    if (!deskOs) return;
+    sizeDesktopCanvas();
+    deskOs.paintScreen(desktopCanvas);
   }
 
   function enterDesktopMode() {
@@ -555,6 +613,8 @@ import { createDeskActivities } from "./desk-activities.js";
     computer.hidden = true;
     desktop.hidden = false;
     keyDown.clear();
+    sizeDesktopCanvas();
+    paintDesktop();
     syncDesktopButtons();
     lockPointer();
   }
@@ -570,6 +630,21 @@ import { createDeskActivities } from "./desk-activities.js";
     syncDesktopButtons();
     refreshDesktopPanel();
     canvas.focus({ preventScroll: true });
+  }
+
+  async function restartDesktop() {
+    if (!deskOs || osBusy) return;
+    osBusy = true;
+    try {
+      setDesktopStatus("正在重新启动系统…");
+      await deskOs.dispose();
+      desk.clearLiveScreen();
+      deskTexture = null;
+      deskOs = null;
+    } finally {
+      osBusy = false;
+    }
+    await startDesktop();
   }
 
   async function startDesktop() {
@@ -644,7 +719,6 @@ import { createDeskActivities } from "./desk-activities.js";
 
   const commands = {
     "balcony-door": { key: "E", label: () => state.balconyOpen === 0 ? "打开阳台推拉门" : "关闭阳台推拉门", run: toggleBalconyDoor },
-    "bathroom-door": { key: "E", label: () => state.bathroomAngle === 0 ? "打开卫浴间门" : "关闭卫浴间门", run: toggleBathroomDoor },
     "open-door": { key: "E", label: "打开大门", run: toggleDoor },
     "close-door": { key: "E", label: "关闭大门", run: toggleDoor },
     stand: { key: "C", label: "起身", run: stand },
@@ -655,6 +729,13 @@ import { createDeskActivities } from "./desk-activities.js";
     computer: { key: "1", label: "使用电脑", run: useComputer },
     book: { key: "2", label: "写作业", run: writeHomework }
   };
+  bathroomDoors.forEach((door, index) => {
+    commands[door.id] = {
+      key: "E",
+      label: () => state.bathroomAngles[index] === 0 ? `打开${door.label}` : `关闭${door.label}`,
+      run: () => toggleBathroomDoor(index)
+    };
+  });
   const chairCommands = chairs.map(chair => ({
     pull: { key: "F", label: "拉出椅子", chair, run: () => slideChair(chair) },
     sit: { key: "C", label: "坐下", chair, run: () => sit(chair) }
@@ -714,19 +795,25 @@ import { createDeskActivities } from "./desk-activities.js";
   const laundryCommands = {
     bucket: {
       key: "E",
-      label: () => state.laundry.carrying !== 0 ? "手上已经拿着衣服"
+      label: () => state.laundry.carrying !== 0 ? "手上已经拿着东西"
         : state.laundry.bucket > 0 ? "从桶里拿出脏衣服" : "桶里没有衣服了",
       run: takeDirtyClothes
     },
     detergent: {
       key: "E",
-      label: () => state.laundry.detergent ? "洗衣液已倒好" : "往洗衣机里倒洗衣液",
-      run: addDetergent
+      label: () => {
+        const laundry = state.laundry;
+        if (laundry.detergent === 1) return "洗衣液已经倒过了";
+        if (laundry.bottle === 0) return "洗衣液在手上";
+        return "拿起洗衣液瓶";
+      },
+      run: takeDetergent
     },
     drum: {
       key: "E",
       label: () => {
         const laundry = state.laundry;
+        if (laundry.carrying === 3) return "把洗衣液倒进洗衣机";
         if (laundry.carrying === 1) return "把脏衣服放进洗衣机";
         if (laundry.washStart !== null) return "洗衣机正在洗涤…";
         if (laundry.washer > 0 && laundry.washed === 1) return "取出洗好的衣服";
@@ -739,6 +826,7 @@ import { createDeskActivities } from "./desk-activities.js";
       key: "E",
       label: () => {
         const laundry = state.laundry;
+        if (laundry.carrying === 3) return "把洗衣液倒进洗衣机";
         if (laundry.washStart !== null) return "洗涤中…";
         if (laundry.washer === 0) return "洗衣机控制面板";
         if (laundry.washed === 1) return "洗好了，打开盖子取出";
@@ -746,7 +834,7 @@ import { createDeskActivities } from "./desk-activities.js";
         if (state.washerOpen > 0) return "先合上洗衣机盖";
         return "启动洗衣机";
       },
-      run: startWasher
+      run: () => state.laundry.carrying === 3 ? pourDetergent() : startWasher()
     },
     rod: {
       key: "E",
@@ -763,8 +851,8 @@ import { createDeskActivities } from "./desk-activities.js";
     { ...laundryLayout.bucket, y: laundryLayout.bucket.y + .09, hx: .18, hy: .16, hz: .18,
       command: laundryCommands.bucket,
       near: () => nearLaundry(laundryLayout.bucket.x, laundryLayout.bucket.z, 1.4) },
-    { x: laundryLayout.detergent.x, y: laundryLayout.detergent.y + .13, z: laundryLayout.detergent.z,
-      hx: .08, hy: .16, hz: .08, command: laundryCommands.detergent,
+    { x: laundryLayout.detergent.x, y: laundryLayout.detergent.y + .18, z: laundryLayout.detergent.z,
+      hx: .12, hy: .19, hz: .12, command: laundryCommands.detergent,
       near: () => nearLaundry(laundryLayout.detergent.x, laundryLayout.detergent.z, 1.3) },
     { ...laundryLayout.drum, hx: .21, hy: .22, hz: .21, command: laundryCommands.drum,
       // 盖子关着时只有盖子本身可交互，避免隔着盖子操作内桶。
@@ -788,7 +876,7 @@ import { createDeskActivities } from "./desk-activities.js";
     }
     laundryHud.hidden = state.overview || panelOpen || !state.laundry.carrying;
     if (!laundryHud.hidden) {
-      const carried = state.laundry.carrying === 1 ? "手上：脏衣服" : "手上：洗好的衣服";
+      const carried = carriedLabels[state.laundry.carrying] || "手上：有东西";
       if (laundryHud.textContent !== carried) laundryHud.textContent = carried;
     }
     const command = targetAt();
@@ -801,6 +889,7 @@ import { createDeskActivities } from "./desk-activities.js";
       else if (state.onBed) text = "E  床帘 · B 整理 · C 躺下 · Esc 下床";
       else if (upperStair()) text = "E  开合床帘 · C 上床";
       else if (state.laundry.carrying === 2 && eye.z < -6.35) text = "抬头把衣服晾到晾衣杆上";
+      else if (state.laundry.carrying === 3 && eye.z < -6.35) text = "走到洗衣机旁把洗衣液倒进去";
       else if (state.laundry.carrying === 1 && eye.z < -6.35) text = "打开洗衣机盖，把脏衣服放进去";
       else text = activities?.hint(state.seated?.index) ?? "";
     }
@@ -956,9 +1045,10 @@ import { createDeskActivities } from "./desk-activities.js";
         if (distance < nearest) { nearest = distance; selected = commands["balcony-door"]; }
       }
     }
-    if (nearBathroomDoor()) {
-      const distance = hitDoor(ray, bathroomDoor, state.bathroomAngle);
-      if (distance < nearest) { nearest = distance; selected = commands["bathroom-door"]; }
+    for (const [index, door] of bathroomDoors.entries()) {
+      if (!nearBathroomDoor(door, index)) continue;
+      const distance = hitDoor(ray, door, state.bathroomAngles[index]);
+      if (distance < nearest) { nearest = distance; selected = commands[door.id]; }
     }
     for (const fixture of balconyFixtures.filter(nearFixture)) {
       const distance = hitFixture(ray, fixture);
@@ -1042,11 +1132,15 @@ import { createDeskActivities } from "./desk-activities.js";
     else if (state.onBed?.lying) sitUp();
     else if (state.onBed) message("对准床帘按 E，或按 B 整理被褥");
     else if (upperStair()) message("将准星对准床帘，或直接点它");
-    else if (nearBalconyDoor() && (!nearBathroomDoor() ||
-      Math.abs(eye.z + 6.15) < doorClearance(eye.x, eye.z, bathroomDoor, state.bathroomAngle))) toggleBalconyDoor();
-    else if (nearBathroomDoor()) toggleBathroomDoor();
-    else if (!state.seated && nearDoor()) toggleDoor();
-    else message("将准星对准物件，或直接点它");
+    else {
+      const bathroom = nearestBathroomDoor();
+      const bathroomClearance = bathroom === null ? Infinity
+        : doorClearance(eye.x, eye.z, bathroomDoors[bathroom], state.bathroomAngles[bathroom]);
+      if (nearBalconyDoor() && (bathroom === null || Math.abs(eye.z + 6.15) < bathroomClearance)) toggleBalconyDoor();
+      else if (bathroom !== null) toggleBathroomDoor(bathroom);
+      else if (!state.seated && nearDoor()) toggleDoor();
+      else message("将准星对准物件，或直接点它");
+    }
   }
 
   function toggleNearbyLight() {
@@ -1159,6 +1253,12 @@ import { createDeskActivities } from "./desk-activities.js";
   });
   desktopLock.addEventListener("click", lockPointer);
   desktopExit.addEventListener("click", exitDesktopMode);
+  desktopRestart.addEventListener("click", restartDesktop);
+  desktopCanvas.addEventListener("pointerdown", event => {
+    if (!osMode) return;
+    event.preventDefault();
+    lockPointer();
+  });
   pickDesktop.addEventListener("click", () => osFile.click());
   osFile.addEventListener("change", () => {
     acceptImage(osFile.files?.[0]);
@@ -1166,7 +1266,7 @@ import { createDeskActivities } from "./desk-activities.js";
   });
   document.addEventListener("pointerlockchange", () => {
     if (!osMode) return;
-    desktopLock.textContent = document.pointerLockElement === canvas ? "鼠标已锁定" : "锁定鼠标";
+    desktopLock.textContent = document.pointerLockElement === desktopCanvas ? "鼠标已锁定" : "锁定鼠标";
   });
 
   function draggingFiles(event) {
@@ -1214,6 +1314,12 @@ import { createDeskActivities } from "./desk-activities.js";
   function frame(now) {
     const dt = Math.min(Math.max(0, now - last) / 1000, .075);
     last = now;
+    // 全屏电脑模式：只刷模拟器画面，不渲染 3D 场景（避免模拟器和后处理抢 CPU 导致卡顿）。
+    if (osMode) {
+      paintDesktop();
+      requestAnimationFrame(frame);
+      return;
+    }
     if (transition) {
       const { target, initial, values, duration, done, start } = transition;
       const progress = smooth((now - start) / duration);

@@ -381,6 +381,24 @@ export function createDeskOs(options = {}) {
     report("idle", "");
   }
 
+  // 把模拟器画面铺满整屏视图；进入全屏电脑模式时用这个，不再渲染 3D 场景。
+  function paintScreen(target) {
+    const source = screen;
+    if (!source || !source.width || !source.height) return false;
+    const width = target.width, height = target.height;
+    if (!width || !height) return false;
+    const display = target.getContext("2d", { alpha: false });
+    display.fillStyle = "#05080a";
+    display.fillRect(0, 0, width, height);
+    const scale = Math.min(width / source.width, height / source.height);
+    const drawWidth = Math.round(source.width * scale);
+    const drawHeight = Math.round(source.height * scale);
+    display.drawImage(source, Math.round((width - drawWidth) / 2),
+      Math.round((height - drawHeight) / 2), drawWidth, drawHeight);
+    if (status === "booting" && source.width >= 320 && source.height >= 240) report("running", "真系统运行中");
+    return true;
+  }
+
   // v86 的屏幕适配器在 run() 期间才真正建立 canvas，轮询几次兜底。
   function watchScreen() {
     if (screen) return;
@@ -391,6 +409,7 @@ export function createDeskOs(options = {}) {
   return {
     canvas,
     paint,
+    paintScreen,
     start,
     resume,
     pause,

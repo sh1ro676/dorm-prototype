@@ -18,7 +18,7 @@ import { buildDeskTheme } from "../furniture/desk-themes.js";
 import { buildDeskInteraction, deskPosition } from "../desktop/desk-model.js";
 import { buildBalcony } from "../balcony/index.js";
 import { balcony } from "../balcony/layout.js";
-export { balcony, balconyPanels, bathroomDoor, balconyFixtures, washerLid, mirrorDoors, canWalkBalcony, canSlideBalcony } from "../balcony/layout.js";
+export { balcony, balconyPanels, bathroomDoors, showerDoor, toiletDoor, partitionZ, balconyFixtures, washerLid, mirrorDoors, canWalkBalcony, canSlideBalcony } from "../balcony/layout.js";
 export { laundryLayout, washDuration } from "../balcony/laundry.js";
 export { clearDeskOsImage, createDeskOs, deskOsInfo, saveDeskOsImage } from "../desktop/desk-os.js";
 
@@ -332,7 +332,8 @@ export function context(canvas) {
     }
     const nextDensity = Math.min(window.devicePixelRatio, 1.40);
     const resized = width !== nextWidth || height !== nextHeight || density !== nextDensity;
-    const shadowPose = [...state.chairPositions, state.book, state.doorAngle, state.balconyOpen, state.bathroomAngle,
+    const shadowPose = [...state.chairPositions, state.book, state.doorAngle, state.balconyOpen,
+      ...(state.bathroomAngles ?? [0, 0]),
       state.washerOpen, ...(state.mirrorOpen ?? []), state.ceilingOn, state.computerLampOn,
       state.laundry?.bucket ?? 0, state.laundry?.carrying ?? 0, state.laundry?.washer ?? 0,
       state.laundry?.wash ?? 0, state.laundry?.drying ?? 0,

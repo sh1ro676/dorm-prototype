@@ -23,16 +23,16 @@
     <dl>
       <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>走动、上下台阶</dd></div>
       <div><dt><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>转头、抬头、低头</dd></div>
-      <div><dt><kbd>E</kbd></dt><dd>与准星对准的物件交互，开关房门、镜柜门和洗衣机盖</dd></div>
-      <div><dt><kbd>E</kbd></dt><dd>阳台洗衣：从桶里拿脏衣服 → 放进洗衣机 → 倒洗衣液 → 启动 → 取出晾到晾衣杆</dd></div>
+      <div><dt><kbd>E</kbd></dt><dd>与准星对准的物件交互，开关房门、淋浴间门、厕所门、镜柜门和洗衣机盖</dd></div>
+      <div><dt><kbd>E</kbd></dt><dd>阳台洗衣：拿脏衣服 → 放进洗衣机 → 拿起洗衣液倒进去 → 启动 → 取出晾到晾衣杆</dd></div>
       <div><dt><kbd>L</kbd></dt><dd>开关附近的灯，或坐下后开关风扇和加湿器</dd></div>
       <div><dt><kbd>F</kbd> <kbd>C</kbd></dt><dd>推拉对准或附近的椅子 · 坐下或起身</dd></div>
       <div><dt><kbd>E</kbd> <kbd>C</kbd></dt><dd>分别开合床帘 · 从最上面两级台阶上床，在床上躺下或坐起</dd></div>
       <div><dt><kbd>B</kbd></dt><dd>坐在床上时整理枕头和被子</dd></div>
-      <div><dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>坐下后使用该桌的两项功能，准星处会显示提示</dd></div>
+      <div><dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>坐下后使用该桌的两项功能，准星处会显示提示；电脑桌前按 1 进入全屏真系统</dd></div>
       <div><dt><kbd>P</kbd></dt><dd>拿起 3 号桌相机后拍照 · 回桌坐下按 1 放回</dd></div>
       <div><dt><kbd>V</kbd> <kbd>H</kbd></dt><dd>切换俯视全景 · 显示键位</dd></div>
-      <div><dt><kbd>Esc</kbd></dt><dd>关闭面板、退出全景或下床</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>退出真系统全屏视图、关闭面板、退出全景或下床</dd></div>
     </dl>
   </section>
   <div id="aim" class="aim" aria-hidden="true">
@@ -61,11 +61,13 @@
       </article>
     </div>
   </section>
-  <section id="desktop" class="desktop" hidden aria-label="真 Windows 桌面">
+  <section id="desktop" class="desktop" hidden aria-label="真系统全屏视图">
+    <canvas id="desktop-canvas" class="desktop-canvas"></canvas>
     <div class="desktop-top">
-      <strong>真 Windows 桌面</strong>
+      <strong>真系统</strong>
       <span id="desktop-state" class="desktop-state"></span>
       <button id="desktop-lock" type="button">锁定鼠标</button>
+      <button id="desktop-restart" type="button">重新启动</button>
       <button id="desktop-exit" type="button">退出 · Esc</button>
     </div>
     <p class="desktop-hint">点击画面锁定鼠标；Esc 解锁鼠标，再按 Esc 退出</p>

@@ -52,14 +52,24 @@ export function buildLaundry(parent, m) {
   bundleFold.rotation.y = .45;
   box(bundle, m.laundry("#b9c9c9"), -.06, .045, -.09, .12, .06, .10, .025).rotation.set(.2, .9, .3);
 
-  // ---- detergent bottle on the basin --------------------------------------
+  // ---- 蓝月亮式大瓶洗衣液：扁方瓶身、侧面提手、蓝色量杯盖 -------------------
   const bottle = group(parent, laundryLayout.detergent.x, laundryLayout.detergent.y, laundryLayout.detergent.z);
   bottle.name = "detergent-bottle";
-  box(bottle, m.detergentBody, 0, .105, 0, .115, .205, .088, .014);
-  box(bottle, m.detergentBody, 0, .214, 0, .055, .022, .042, .006);
-  cylinder(bottle, m.detergentCap, 0, .238, 0, .030, .034);
-  box(bottle, m.detergentLabel, 0, .105, .046, .072, .105, .004, .002);
-  box(bottle, m.detergentLabel, 0, .245, 0, .012, .012, .012, .002);
+  bottle.rotation.y = -Math.PI / 2 + .2;
+  // 半透明的瓶身 + 里面颜色更深的液体，读起来像一整瓶洗衣液。
+  box(bottle, m.detergentBody, 0, .130, 0, .185, .260, .108, .028);
+  box(bottle, m.detergentLiquid, 0, .115, 0, .150, .205, .080, .022);
+  box(bottle, m.detergentBody, 0, .268, 0, .140, .050, .092, .020);
+  cylinder(bottle, m.detergentBody, 0, .296, 0, .034, .026);
+  // 量杯式瓶盖，顶部有一圈加强筋。
+  cylinder(bottle, m.detergentCap, 0, .330, 0, .052, .056);
+  cylinder(bottle, m.detergentCap, 0, .357, 0, .040, .006);
+  // 侧面的提手：一条从肩部绕到底部的环形把手。
+  tube(bottle, m.detergentHandle, [[.104, .040, 0], [.140, .092, 0], [.142, .200, 0], [.104, .262, 0]], .015, 14);
+  // 正面标签：白底 + 蓝色条带。
+  box(bottle, m.detergentLabel, 0, .135, .0555, .124, .150, .003, .002);
+  box(bottle, m.detergentLabelBlue, 0, .185, .0575, .124, .034, .002, .001);
+  box(bottle, m.detergentLabelBlue, 0, .095, .0575, .124, .016, .002, .001);
 
   // ---- drying rods ---------------------------------------------------------
   tube(parent, m.rod, [[-.40, 2.36, -8.16], [1.88, 2.36, -8.16]], .016, 6);
@@ -78,6 +88,8 @@ export function buildLaundry(parent, m) {
       dirty.visible = (laundry.bucket ?? 0) > 0;
       bundle.visible = (laundry.washer ?? 0) > 0;
       hanging.visible = (laundry.drying ?? 0) > 0;
+      // 洗衣液被拿在手上时从台面上消失。
+      bottle.visible = (laundry.bottle ?? 1) > 0;
       // Tumble the bundle while the drum runs; the merged shell itself cannot spin.
       const wash = laundry.wash ?? 0;
       bundle.rotation.y = wash * Math.PI * 18;
