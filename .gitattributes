@@ -1,1 +1,4 @@
-﻿* text=auto eol=lf
+* text=auto eol=lf
+# Windows 批处理需要 CRLF，否则个别命令解析会出问题
+*.bat text eol=crlf
+*.cmd text eol=crlf
