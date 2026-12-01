@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, cloth, group, tube } from "./parts.js";
+import { box, cloth, group, tube } from "../shared/parts.js";
 
 function addBedding(station, moving, m, index, headEnd) {
   const sheet = m.material(index === 0 ? "#c5c2cb" : "#cfcbc1", .94);

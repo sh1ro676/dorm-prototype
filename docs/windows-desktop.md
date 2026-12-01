@@ -8,7 +8,7 @@
 
 ## 先看效果（不用准备任何镜像）
 
-仓库里带了一个 1.4MB 的开源系统 [KolibriOS](../../vendor/os/NOTICE.md)。**没有配置 Windows 镜像时，「启动真系统」默认启动的就是它**，点一下就能看到显示器里跑起真正的操作系统：
+仓库里带了一个 1.4MB 的开源系统 [KolibriOS](../vendor/os/NOTICE.md)。**没有配置 Windows 镜像时，「启动真系统」默认启动的就是它**，点一下就能看到显示器里跑起真正的操作系统：
 
 ```
 按 1 → 启动真系统
@@ -32,7 +32,7 @@ https://sh1ro676.github.io/dorm-prototype/?demo=desk
 - 适合：自己的笔记本演示，不需要任何服务器
 - 注意：300MB 的镜像会占用约 300MB 浏览器存储，清理办法见下面的「排错」
 
-### 2. 写进 `os-config.json`
+### 2. 写进 `config/os-config.json`
 
 ```json
 {
@@ -44,13 +44,13 @@ https://sh1ro676.github.io/dorm-prototype/?demo=desk
 }
 ```
 
-- `hda`：镜像地址（相对页面或完整 URL）。放在项目目录就等于 `http://localhost:8099/windows98.img`
+- `hda`：镜像地址（相对首页或完整 URL，**不是相对 `config/`**）。例如填 `windows98.img`，在本地预览中就是 `http://127.0.0.1:8099/windows98.img`
 - `hdaSize`：镜像字节数。大于 32MB 时 v86 会分块请求，不必等整个文件下载完
 - `memoryMB`：内存，Windows 98 用 128，Windows 2000 建议 256
 - `device`：镜像挂到哪个设备，Windows 硬盘镜像用 `hda`（默认）；软盘镜像 `fda`；ISO `cdrom`
 - `state`：可选，v86 的机器快照地址，填了可以跳过开机等十几秒
 
-跨域加载时服务端要允许 CORS 并支持 Range 请求（nginx、对象存储、Python 的 `http.server` 目前不支持 Range，建议用 `npx serve` 或 nginx）。
+跨域加载时服务端要允许 CORS；分块加载要求服务端支持 Range 请求。项目自带的 `npm start` 已支持 Range，可直接用于本地演示。
 
 ### 3. 地址参数（演示 / 测试）
 
@@ -58,7 +58,7 @@ https://sh1ro676.github.io/dorm-prototype/?demo=desk
 ?os=<镜像地址>&device=<hda|fda|cdrom>&size=<字节数>
 ```
 
-优先级：`?os=` > 浏览器里保存的镜像 > `os-config.json`。
+优先级：`?os=` > 浏览器里保存的镜像 > `config/os-config.json` > 内置 KolibriOS。
 
 ## 镜像从哪来
 
@@ -71,11 +71,12 @@ https://sh1ro676.github.io/dorm-prototype/?demo=desk
 
 | 位置 | 作用 |
 | --- | --- |
-| `src/desk-os.js` | 加载 v86、解析镜像来源、IndexedDB 存储、把模拟器画面绘制成 512×288 的画布 |
-| `src/furniture.js` | `showLiveScreen()` 把这个画布换成显示器贴图 |
-| `src/scene.js` | 渲染循环里带上 `state.osTick`，模拟器出帧时触发重绘 |
-| `interaction.js` | 电脑面板、拖放、指针锁定、Esc 退出；真系统模式下不拦截键鼠 |
-| `vendor/v86/` | v86 运行时 + SeaBIOS，见 [NOTICE](../../vendor/v86/NOTICE.md) |
+| `src/desktop/desk-os.js` | 加载 v86、解析镜像来源、IndexedDB 存储、把模拟器画面绘制成 512×288 的画布 |
+| `src/desktop/desk-model.js` | 电脑和作业本模型；`showLiveScreen()` 把画布换成显示器贴图 |
+| `src/scene/index.js` | 渲染循环里带上 `state.osTick`，模拟器出帧时触发重绘 |
+| `src/interaction/index.js` | 电脑面板、拖放、指针锁定、Esc 退出 |
+| `src/shared/paths.js` | 配置文件、内置系统和 v86 的页面相对路径 |
+| `vendor/v86/` | v86 运行时 + SeaBIOS，见 [NOTICE](../vendor/v86/NOTICE.md) |
 
 - 显示器面片是 512×288（16:9），模拟器输出通常是 640×480 或 1024×768（4:3），`desk-os.js` 会等比缩放并补黑边。
 - 纹理上传限制在约 30 帧/秒；离开电脑会 `pause()` 暂停模拟器，不白占 CPU。
@@ -85,7 +86,7 @@ https://sh1ro676.github.io/dorm-prototype/?demo=desk
 
 | 现象 | 原因 / 处理 |
 | --- | --- |
-| 面板提示「真系统需要 http(s) 打开页面」 | 双击 `index.html`（`file://`）时 v86 无法加载 wasm，用线上地址或 `npx serve .` 起本地服务器 |
+| 面板提示「真系统需要 http(s) 打开页面」 | 双击 `index.html`（`file://`）时 v86 无法加载 wasm，用线上地址或在项目目录运行 `npm start` |
 | 启动后显示器全黑 | 镜像类型不对：软盘镜像要 `&device=fda`，ISO 要 `cdrom`；或镜像本身不可引导 |
 | 提示「模拟器启动超时」 | 镜像地址跨域失败、404，或服务端不支持 Range；先在浏览器里直接打开镜像 URL 看能不能下载 |
 | 打开真系统后很卡 | Windows 98 在 v86 里本来就是"复古机"性能；可以调低 `memoryMB`、关掉其他标签页；场景的后处理也会抢 GPU |

@@ -1,8 +1,10 @@
 // 真 Windows 桌面：在宿舍显示器里运行 v86（浏览器中的 x86 模拟器）。
 // 镜像不随仓库分发：优先使用 ?os= 指定的地址，其次是浏览器里拖入并保存在 IndexedDB 的镜像，
-// 最后读根目录的 os-config.json。三条路都没有时由 interaction.js 提示用户提供镜像。
+// 最后读 config/os-config.json；均未配置时使用内置 KolibriOS 演示镜像。
 
-const ASSET_ROOT = "vendor/v86/";
+import { runtimePaths } from "../shared/paths.js";
+
+const ASSET_ROOT = runtimePaths.v86;
 export const SCREEN_WIDTH = 512;
 export const SCREEN_HEIGHT = 288;
 const DB_NAME = "dorm-desk-os";
@@ -101,7 +103,7 @@ export async function clearDeskOsImage() {
 
 function loadConfig() {
   if (!configPromise) {
-    configPromise = fetch("os-config.json", { cache: "no-store" })
+    configPromise = fetch(runtimePaths.osConfig, { cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
       .catch(() => null);
   }
@@ -184,7 +186,7 @@ export async function deskOsInfo() {
   const saved = readMeta();
   if (saved?.name) return { available: true, label: saved.name, hint: "来自浏览器里保存的镜像" };
   const config = await loadConfig();
-  if (config?.hda) return { available: true, label: fileNameOf(config.hda), hint: "来自 os-config.json" };
+  if (config?.hda) return { available: true, label: fileNameOf(config.hda), hint: "来自 config/os-config.json" };
   return { available: true, builtin: true, label: "KolibriOS（内置开源演示系统）",
     hint: "没有配置 Windows 镜像，先用内置演示系统看效果；Windows 镜像需自备" };
 }
@@ -210,7 +212,7 @@ async function resolveSource(onProgress) {
   }
   // 没有 Windows 镜像时退回内置的开源系统，保证「启动」按钮开箱可用。
   return {
-    label: "KolibriOS（内置开源演示系统）", url: "vendor/os/kolibri.img", size: 1474560,
+    label: "KolibriOS（内置开源演示系统）", url: runtimePaths.builtinOs, size: 1474560,
     memoryMB: 64, device: "fda", stateUrl: "", onProgress
   };
 }

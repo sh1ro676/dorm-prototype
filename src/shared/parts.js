@@ -1,3 +1,4 @@
+// Shared geometry helpers; keep feature-specific models in their own folders.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";

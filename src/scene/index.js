@@ -5,16 +5,20 @@ import { FXAAPass } from "three/addons/postprocessing/FXAAPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { box, group, mergeStatic, mesh, tube } from "./parts.js";
-import { makeMaterials } from "./materials.js";
-import { buildUpperBed } from "./beds.js";
-import { createStorage } from "./storage.js";
+import { box, group, mergeStatic, mesh, tube } from "../shared/parts.js";
+import { makeMaterials } from "../shared/materials.js";
+import { buildUpperBed } from "../furniture/beds.js";
+import { createStorage } from "../furniture/storage.js";
 import {
-  buildChair, buildDeskInteraction, buildStairs, buildStation, deskPosition, entryCabinet, entryCabinetSize,
+  buildChair, buildStairs, buildStation, entryCabinet, entryCabinetSize,
   frontBed, rearBed, stairs, stairTreads, stationX
-} from "./furniture.js";
-import { buildComputerDeskLight, buildDeskLamp, buildLightSwitch, computerLampSwitch, deskLamp } from "./room-fixtures.js";
-export { clearDeskOsImage, createDeskOs, deskOsInfo, saveDeskOsImage } from "./desk-os.js";
+} from "../furniture/furniture.js";
+import { buildComputerDeskLight, buildDeskLamp, buildLightSwitch, computerLampSwitch, deskLamp } from "../furniture/room-fixtures.js";
+import { buildDeskInteraction, deskPosition } from "../desktop/desk-model.js";
+import { buildBalcony } from "../balcony/index.js";
+import { balcony } from "../balcony/layout.js";
+export { balcony, balconyPanels, bathroomDoor, balconyFixtures, washerLid, mirrorDoors, canWalkBalcony, canSlideBalcony } from "../balcony/layout.js";
+export { clearDeskOsImage, createDeskOs, deskOsInfo, saveDeskOsImage } from "../desktop/desk-os.js";
 
 export const room = { halfWidth: 1.95, frontZ: .568, backZ: -6.20, height: 2.92, entryHalfWidth: .50 };
 const doorHalfWidth = room.entryHalfWidth - .005;
@@ -55,10 +59,6 @@ export function basis(yaw, pitch) {
 function outside(parent, m) {
   const sky = new THREE.MeshBasicMaterial({ color: "#acbcc3" });
   box(parent, sky, 0, 4, -11.8, 22, 13, .05, 0, false);
-  box(parent, m.desk, 0, -.069, -6.75, 2.40, .135, 1.09, .005, false);
-  const rail = m.material("#61686a", .55);
-  for (const x of [-1, -.63, -.28, .08, .45, .80, 1.01]) box(parent, rail, x, .49, -7.18, .026, .979, .033, .003);
-  for (const y of [.11, .54, 1.012]) box(parent, rail, 0, y, -7.18, 2.12, .026, .044, .003, false);
   const facade = m.material("#a27664", .88);
   const recess = m.material("#444e55", .57);
   const front = m.material("#c6c1ad", .76);
@@ -113,10 +113,8 @@ function buildShell(parent, m, enclosingWalls, exterior, diffuser) {
   box(enclosingWalls, m.wood, 0, 2.146, room.frontZ + .003, headerWidth, .078, .114, .006);
 
   const blackFrame = m.material("#2d3336", .53);
-  const handleMetal = m.material("#434b50", .39, { metalness: .30 });
   const frameZ = -6.154;
   const frameDepth = .102;
-  const frameFace = frameZ + frameDepth / 2;
   const clearGlass = new THREE.MeshPhysicalMaterial({
     color: "#d5e5e8", roughness: .14, metalness: .10, transparent: true, opacity: .11, depthWrite: false,
     side: THREE.DoubleSide
@@ -125,15 +123,6 @@ function buildShell(parent, m, enclosingWalls, exterior, diffuser) {
   for (const x of [-.843, .843]) box(parent, blackFrame, x, 1.377, frameZ, .054, 2.745, frameDepth, .003);
   for (const y of [.044, 1.955, 2.727]) box(parent, blackFrame, 0, y, frameZ, 1.73, .051, .101, .003);
   box(parent, blackFrame, 0, 2.341, frameZ, .054, .771, frameDepth, .003);
-  const doorPane = new THREE.PlaneGeometry(.793, 1.864);
-  for (const side of [-1, 1]) {
-    mesh(parent, doorPane, clearGlass, side * .4215, 1, frameZ, false).receiveShadow = false;
-    const x = side * .027;
-    box(parent, blackFrame, x, 1, frameZ, .051, 1.913, frameDepth, .003);
-    box(parent, handleMetal, x, 1, frameFace, .032, .156, .011, .003);
-    tube(parent, handleMetal, [[x, .938, frameFace], [x, .958, frameFace + .044],
-      [x, 1.042, frameFace + .044], [x, 1.062, frameFace]], .010, 14);
-  }
   mesh(parent, new THREE.PlaneGeometry(1.628, .728), clearGlass, 0, 2.341, frameZ, false).receiveShadow = false;
   outside(exterior, m);
 
@@ -213,7 +202,7 @@ function roomEffects(renderer, scene, camera) {
   contact.updateGtaoMaterial({ radius: .28, thickness: .22, distanceFallOff: .65, samples: 8 });
   contact.updatePdMaterial({ radius: 4, samples: 8 });
   contact.setSceneClipBox(new THREE.Box3(
-    new THREE.Vector3(-room.halfWidth, -.02, room.backZ),
+    new THREE.Vector3(-room.halfWidth, -.02, balcony.backZ),
     new THREE.Vector3(room.halfWidth, room.height, room.frontZ + .08)
   ));
   composer.addPass(new RenderPass(scene, camera));
@@ -223,8 +212,8 @@ function roomEffects(renderer, scene, camera) {
   return composer;
 }
 
-const overviewTarget = new THREE.Vector3(0, 1.30, (room.frontZ + room.backZ) / 2);
-const overviewHalfLength = (room.frontZ - room.backZ) / 2;
+const overviewTarget = new THREE.Vector3(0, 1.30, (room.frontZ + balcony.backZ) / 2);
+const overviewHalfLength = (room.frontZ - balcony.backZ) / 2;
 const overviewCorners = [-room.halfWidth, room.halfWidth].flatMap(x =>
   [-.15, room.height].flatMap(y =>
     [-overviewHalfLength, overviewHalfLength].map(z => new THREE.Vector3(x, y - overviewTarget.y, z))));
@@ -275,6 +264,7 @@ export function context(canvas) {
   const walls = new THREE.Group(), exterior = new THREE.Group();
   const ceilingDiffuser = new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false });
   buildShell(solids, materials, walls, exterior, ceilingDiffuser);
+  const balconyModel = buildBalcony(solids, walls, scene, materials);
   const wallModel = group(scene);
   const exteriorModel = group(scene);
   mergeStatic(walls, wallModel);
@@ -320,7 +310,8 @@ export function context(canvas) {
     if (!nextWidth || !nextHeight) return;
     const nextDensity = Math.min(window.devicePixelRatio, 1.40);
     const resized = width !== nextWidth || height !== nextHeight || density !== nextDensity;
-    const shadowPose = [...state.chairPositions, state.book, state.doorAngle, state.ceilingOn, state.computerLampOn,
+    const shadowPose = [...state.chairPositions, state.book, state.doorAngle, state.balconyOpen, state.bathroomAngle,
+      state.washerOpen, ...(state.mirrorOpen ?? []), state.ceilingOn, state.computerLampOn,
       ...state.storageOpen, ...state.bedCurtains.flatMap(curtains => [curtains.aisle, curtains.stair]), ...state.bedding];
     const frame = [eye.x, eye.y, eye.z, eye.pitch, eye.yaw, state.screenOn, state.ink, state.deskLampOn,
       state.overview, state.overviewYaw, state.overviewPitch, state.osTick || 0, ...shadowPose];
@@ -350,6 +341,7 @@ export function context(canvas) {
     setView(camera, eye, state);
     chairModels.forEach((model, index) => { model.position.x = state.chairPositions[index]; });
     entrance.rotation.y = state.doorAngle;
+    balconyModel.update(state);
     storage.setOpen(state.storageOpen);
     for (const bed of beds) {
       const curtains = state.bedCurtains[bed.index];

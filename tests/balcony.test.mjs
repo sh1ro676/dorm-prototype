@@ -1,0 +1,253 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import * as THREE from "three";
+import * as scene from "../src/scene/index.js";
+import { buildBalcony } from "../src/balcony/index.js";
+import { mergeStatic } from "../src/shared/parts.js";
+import {
+  balconyPanels, bathroomDoor, washerLid, mirrorDoors, canWalkBalcony, canSlideBalcony, swingDoorClearance
+} from "../src/balcony/layout.js";
+
+test("阳台门关闭阻挡两侧，打开后右侧可进出、左侧仍不可穿过", () => {
+  for (const x of [-.43, .43]) assert.equal(canWalkBalcony(x, -6.15, 0), false);
+  for (let z = -5.95; z >= -6.70; z -= .025) assert.equal(canWalkBalcony(.43, z, 1), true, `threshold ${z}`);
+  assert.equal(canWalkBalcony(-.43, -6.15, 1), false);
+  assert.equal(canWalkBalcony(.92, -6.20, 1), false);
+  assert.equal(canWalkBalcony(-.92, -6.20, 1), false);
+  assert.equal(balconyPanels(1)[1].x, .4215 - .79);
+});
+
+test("固定设施、侧墙、栏杆和卫浴隔墙不可穿越", () => {
+  for (const [x, z] of [[1.58, -7.1], [1.56, -8.12], [1.85, -7.1], [-1.85, -7.1], [0, -8.4], [-1.2, -6.55], [-.45, -8.0]]) {
+    assert.equal(canWalkBalcony(x, z, 1), false, `${x},${z}`);
+  }
+  assert.equal(canWalkBalcony(.43, -7.25, 1), true);
+  assert.equal(canWalkBalcony(.43, -8.15, 1), true);
+});
+
+test("卫浴门关闭阻挡，打开后可以沿连续路径进入并退出", () => {
+  assert.equal(canWalkBalcony(-.45, -7.22, 1, 0), false);
+  const route = [];
+  for (let z = -5.90; z >= -7.22; z -= .025) route.push([.43, z]);
+  for (let x = .43; x >= -1.20; x -= .025) route.push([x, -7.22]);
+  for (let z = -7.22; z >= -8.1; z -= .025) route.push([-1.20, z]);
+  for (const [x, z] of [...route, ...route.toReversed()]) {
+    assert.equal(canWalkBalcony(x, z, 1, bathroomDoor.openAngle), true, `route ${x},${z}`);
+  }
+  assert.equal(swingDoorClearance(-.45, -7.22), 0);
+});
+
+test("推拉门不会开关穿过站在轨道上的人", () => {
+  assert.equal(canSlideBalcony(.43, -6.12, 1, 0), false);
+  assert.equal(canSlideBalcony(-.65, -6.12, 0, 1), false);
+  assert.equal(canSlideBalcony(.43, -5.70, 0, 1), true);
+  assert.equal(canSlideBalcony(.43, -6.65, 1, 0), true);
+});
+
+test("阳台模型可装配、合并，所有顶点有限，动态门位置与碰撞一致", () => {
+  const solids = new THREE.Group(), walls = new THREE.Group(), root = new THREE.Scene();
+  const model = buildBalcony(solids, walls, root, {
+    material: (color, roughness = .72, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra })
+  });
+  mergeStatic(solids, root);
+  mergeStatic(walls, root);
+  const movingLeaf = root.getObjectByName("balcony-leaf-1"), bath = root.getObjectByName("bathroom-door");
+  model.update({ balconyOpen: 1, bathroomAngle: bathroomDoor.openAngle, washerOpen: 1, mirrorOpen: [1, 0, 1], overview: false });
+  assert.equal(movingLeaf.position.x, balconyPanels(1)[1].x);
+  assert.equal(bath.rotation.y, bathroomDoor.yaw + bathroomDoor.openAngle);
+  assert.equal(root.getObjectByName("washer-lid").rotation.x, washerLid.openAngle);
+  mirrorDoors.forEach((door, i) => assert.equal(root.getObjectByName(door.id).rotation.y,
+    door.yaw + door.openAngle * [1, 0, 1][i]));
+  let vertices = 0;
+  root.traverse(part => {
+    if (!part.isMesh) return;
+    for (const coordinate of part.geometry.attributes.position.array) assert.ok(Number.isFinite(coordinate));
+    vertices += part.geometry.attributes.position.count;
+  });
+  assert.ok(vertices > 10000);
+  model.update({ balconyOpen: 0, bathroomAngle: 0, overview: true });
+  const mirrors = [];
+  root.traverse(child => { if (child.type === "Reflector") mirrors.push(child); });
+  assert.equal(mirrors.length, 3);
+  assert.ok(mirrors.every(mirror => !mirror.visible));
+});
+
+test("新设施真实留空：蹲厕低于地面、洗衣机内桶、三套牙具和两个空桶", () => {
+  const solids = new THREE.Group(), walls = new THREE.Group(), root = new THREE.Scene();
+  buildBalcony(solids, walls, root, {
+    material: (color, roughness = .72, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra })
+  });
+  const bowl = solids.getObjectByName("recessed-bowl");
+  bowl.geometry.computeBoundingBox();
+  assert.ok(bowl.geometry.boundingBox.min.y < -.11);
+  solids.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(-1.20, 1, -8.105), new THREE.Vector3(0, -1, 0));
+  // Nothing at floor level is allowed to cover the drain or bowl recess.
+  assert.ok(ray.intersectObject(solids, true)[0].point.y < -.10);
+  for (let i = 0; i < 3; i++) assert.ok(solids.getObjectByName(`dental-set-${i}`));
+  for (let i = 0; i < 2; i++) {
+    const bucket = solids.getObjectByName(`bucket-${i}`);
+    assert.ok(bucket);
+    assert.ok(bucket.position.y < .02);
+  }
+  const washer = solids.getObjectByName("washing-machine-shell");
+  const drum = washer.children.find(part => part.geometry?.type === "CylinderGeometry" && part.geometry.parameters.openEnded);
+  assert.ok(drum);
+  assert.equal(drum.material.side, THREE.DoubleSide);
+  ray.set(new THREE.Vector3(1.585, 1.1, -8.12), new THREE.Vector3(0, -1, 0));
+  assert.ok(ray.intersectObject(washer, true)[0].point.y < .5);
+});
+
+// Exercise the real input/state code without requiring a GPU or exposing test hooks in production.
+async function interactionHarness(demo = "balcony") {
+  const elements = new Map(), listeners = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      hidden: true, textContent: "", classList: { add() {}, remove() {}, toggle() {} },
+      addEventListener() {}, setAttribute() {}, focus() {}
+    });
+    return elements.get(id);
+  };
+  const sandbox = {
+    document: { getElementById: element, body: element("body"), addEventListener() {} },
+    window: { addEventListener: (name, callback) => listeners.set(name, callback) },
+    DormScene: { ...scene, context: () => ({ render() {}, storagePanels: [], beds: [], desk: {} }) },
+    location: { search: `?demo=${demo}`, protocol: "http:" }, URLSearchParams,
+    performance: { now: () => 0 }, requestAnimationFrame() {}, console
+  };
+  const source = await readFile(new URL("../src/interaction/index.js", import.meta.url), "utf8");
+  const marker = "  requestAnimationFrame(frame);\n})();";
+  const normalized = source.replaceAll("\r\n", "\n");
+  assert.ok(normalized.includes(marker));
+  vm.runInNewContext(normalized.replace(marker,
+    "  globalThis.app = { eye, state, canWalk, move, frame, targetAt, useAimedObject };\n})();"), sandbox);
+  return { ...sandbox.app, elements, key(code, up = false) {
+    listeners.get(up ? "keyup" : "keydown")({ code, preventDefault() {}, repeat: false });
+  } };
+}
+
+test("真实交互代码：E 开阳台门、W 走出、卫浴门开合、返回宿舍", async () => {
+  const app = await interactionHarness();
+  assert.equal(app.state.balconyOpen, 0);
+  assert.equal(app.targetAt().label(), "打开阳台推拉门");
+  app.key("KeyW");
+  for (let i = 0; i < 20; i++) app.move(.05);
+  assert.ok(app.eye.z > -6);
+  app.key("KeyW", true);
+  app.key("KeyE");
+  app.frame(1000);
+  assert.equal(app.state.balconyOpen, 1);
+  app.key("KeyW");
+  for (let i = 0; i < 20; i++) app.move(.05);
+  app.key("KeyW", true);
+  assert.ok(app.eye.z < -7.1);
+  // Looking back through the open doorway must close the balcony door, not
+  // accidentally operate the nearby bathroom when the crosshair hits no leaf.
+  Object.assign(app.eye, { x: .43, z: -6.70, yaw: Math.PI, pitch: 0 });
+  app.useAimedObject();
+  app.frame(1500);
+  assert.equal(app.state.balconyOpen, 0);
+  assert.equal(app.state.bathroomAngle, 0);
+  app.useAimedObject();
+  app.frame(1800);
+  assert.equal(app.state.balconyOpen, 1);
+  Object.assign(app.eye, { x: .20, z: -7.22, yaw: Math.PI / 2, pitch: 0 });
+  assert.equal(app.targetAt().label(), "打开卫浴间门");
+  app.key("KeyE");
+  app.frame(2000);
+  assert.equal(app.state.bathroomAngle, bathroomDoor.openAngle);
+  app.key("KeyW");
+  for (let i = 0; i < 14; i++) app.move(.05);
+  app.key("KeyW", true);
+  assert.ok(app.eye.x < -.8);
+  // Close from the wet-room interior, clear of the swing, then reopen to exit.
+  Object.assign(app.eye, { x: -1.20, z: -7.80, yaw: -Math.PI / 2 });
+  app.useAimedObject();
+  app.frame(3000);
+  assert.equal(app.state.bathroomAngle, 0);
+  assert.equal(app.canWalk(-.45, -7.22), false);
+  app.useAimedObject();
+  app.frame(4000);
+  assert.equal(app.state.bathroomAngle, bathroomDoor.openAngle);
+  Object.assign(app.eye, { x: .43, z: -7.22, yaw: Math.PI });
+  app.key("KeyW");
+  for (let i = 0; i < 24; i++) app.move(.05);
+  app.key("KeyW", true);
+  assert.ok(app.eye.z > -5.5);
+});
+
+test("真实交互代码：站在门轨道或卫浴门摆动范围内不会被门穿过", async () => {
+  const app = await interactionHarness();
+  app.state.balconyOpen = 1;
+  Object.assign(app.eye, { x: .43, z: -6.12 });
+  app.useAimedObject();
+  app.frame(1000);
+  assert.equal(app.state.balconyOpen, 1);
+  assert.match(app.elements.get("feedback").textContent, /轨道/);
+  Object.assign(app.eye, { x: -1.0, z: -7.10, yaw: -Math.PI / 2, pitch: 0 });
+  app.useAimedObject();
+  app.frame(2000);
+  assert.equal(app.state.bathroomAngle, 0);
+  assert.match(app.elements.get("feedback").textContent, /转动范围/);
+});
+
+test("室内原有边界与大门状态保留", async () => {
+  const app = await interactionHarness("");
+  assert.equal(app.state.doorAngle, scene.door.openAngle);
+  assert.equal(app.canWalk(0, -3.0), true);
+  assert.equal(app.canWalk(1.43, -4.58), false);
+  assert.equal(app.canWalk(2, -3), false);
+  assert.equal(app.canWalk(.43, -6.15), false);
+  assert.equal(app.canWalk(0, 1.2), true);
+});
+
+function aimAt(app, x, y, z) {
+  const dx = x - app.eye.x, dy = y - app.eye.y, dz = z - app.eye.z;
+  app.eye.yaw = Math.atan2(-dx, -dz);
+  app.eye.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+}
+
+test("真实交互代码：洗衣机盖在关闭和掀起后都能瞄准开合", async () => {
+  const app = await interactionHarness("fixtures");
+  Object.assign(app.eye, { x: .95, z: -8.12 });
+  aimAt(app, 1.555, .958, -8.12);
+  assert.equal(app.targetAt().label(), "打开洗衣机盖");
+  app.key("KeyE"); app.frame(1000);
+  assert.equal(app.state.washerOpen, 1);
+  const center = new THREE.Vector3(0, 0, washerLid.depth / 2).applyEuler(
+    new THREE.Euler(washerLid.openAngle, washerLid.yaw, 0, "YXZ"));
+  aimAt(app, washerLid.x + center.x, washerLid.y + center.y, washerLid.z + center.z);
+  assert.equal(app.targetAt().label(), "合上洗衣机盖");
+  app.useAimedObject(); app.frame(2000);
+  assert.equal(app.state.washerOpen, 0);
+});
+
+test("真实交互代码：三扇镜柜门各自开合，不影响其他门", async () => {
+  const app = await interactionHarness("fixtures");
+  for (const door of mirrorDoors) {
+    Object.assign(app.eye, { x: .85, z: door.z + .2325 });
+    aimAt(app, 1.70, 1.66, door.z + .2325);
+    assert.equal(app.targetAt().label(), "打开" + door.label);
+    app.key("KeyE"); app.frame(1000);
+    assert.equal(app.state.mirrorOpen[door.index], 1);
+  }
+  for (const door of mirrorDoors) {
+    Object.assign(app.eye, { x: .85, z: door.z + .2325 });
+    aimAt(app, door.x - .2325, 1.66, door.z);
+    assert.equal(app.targetAt().label(), "合上" + door.label);
+    app.useAimedObject(); app.frame(2000);
+    assert.equal(app.state.mirrorOpen[door.index], 0);
+  }
+});
+
+test("不能隔着卫浴墙或从宿舍远处操作阳台设施", async () => {
+  const app = await interactionHarness();
+  for (const position of [{ x: -1.2, z: -7.55 }, { x: .43, z: -5.7 }]) {
+    Object.assign(app.eye, position);
+    aimAt(app, 1.72, 1.66, -7.53);
+    assert.ok(!app.targetAt()?.label().includes("镜柜"));
+  }
+  assert.deepEqual(Array.from(app.state.mirrorOpen), [0, 0, 0]);
+});

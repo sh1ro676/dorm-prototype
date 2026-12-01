@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, cylinder, group, tube } from "./parts.js";
+import { box, cylinder, group, tube } from "../shared/parts.js";
 import { frontBed, stationX } from "./furniture.js";
 
 export const deskLamp = { x: stationX + .220, y: .987, z: frontBed + .344, hx: .27, hy: .21, hz: .18 };

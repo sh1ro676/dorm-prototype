@@ -1,8 +1,12 @@
 {
   "name": "dorm-prototype",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build": "esbuild src/scene.js --bundle --format=iife --global-name=DormScene --platform=browser --minify --legal-comments=inline --outfile=scene.js"
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check-paths.mjs",
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "start": "node scripts/serve.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",

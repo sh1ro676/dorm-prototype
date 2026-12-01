@@ -1,3 +1,4 @@
+// Shared materials and procedural textures used by the scene and furniture.
 import * as THREE from "three";
 
 export function canvasTexture(width, height, paint, repeat = [1, 1]) {

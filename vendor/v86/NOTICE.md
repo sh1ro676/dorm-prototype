@@ -20,4 +20,4 @@ cp node_modules/v86/build/libv86.js node_modules/v86/build/v86.wasm \
 
 `seabios.bin`、`vgabios.bin` 不在 npm 包里，需要从 v86 仓库的 `bios/` 目录下载。
 
-本目录**不包含任何操作系统镜像**，也不应该包含：Windows 的镜像文件是微软的版权作品，不能随公开仓库分发。镜像的获取方式见 [docs/windows-desktop.md](../docs/windows-desktop.md)。
+本目录**不包含任何操作系统镜像**，也不应该包含：Windows 的镜像文件是微软的版权作品，不能随公开仓库分发。镜像的获取方式见 [docs/windows-desktop.md](../../docs/windows-desktop.md)。

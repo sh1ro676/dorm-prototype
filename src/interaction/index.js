@@ -1,3 +1,5 @@
+// Player input, collision detection, interaction state and animation loop.
+// Loaded after dist/scene.js; the existing DormScene interface is unchanged.
 "use strict";
 
 (() => {
@@ -22,7 +24,7 @@
   const osFile = document.getElementById("os-file");
   const osDrop = document.getElementById("os-drop");
   const { room, chairs, door, colliders, screen, book, ceilingSwitch, computerLampSwitch,
-    deskLamp, stairs, stairTreads } = DormScene;
+    deskLamp, stairs, stairTreads, balconyPanels, bathroomDoor, balconyFixtures, canWalkBalcony, canSlideBalcony } = DormScene;
   const computerChair = chairs[0];
   const rightDeskChair = chairs[2];
   const chairReach = 1.17;
@@ -30,7 +32,8 @@
   const eye = { x: .10, y: standingY, z: room.frontZ + .95, yaw: 0, pitch: -.047 };
   const state = {
     chairPositions: chairs.map(chair => chair.pushed), doorAngle: door.openAngle, seated: null, screenOn: false, book: 0, ink: 0,
-    ceilingOn: true, deskLampOn: false, computerLampOn: true,
+    ceilingOn: true, deskLampOn: false, computerLampOn: true, balconyOpen: 0, bathroomAngle: 0,
+    washerOpen: 0, mirrorOpen: [0, 0, 0],
     onBed: null, overview: false, overviewYaw: -.72, overviewPitch: .65, osTick: 0
   };
   const keyDown = new Set();
@@ -129,6 +132,9 @@
       return progress > 0 && storageClearance(x, z, panel, progress) < playerRadius;
     })) return false;
     if (z > room.frontZ - .16) return z < room.frontZ + 1.17 && Math.abs(x) < room.entryHalfWidth - playerRadius;
+    // Start before the inner sliding track plus the player's radius, so approaching
+    // a closed leaf never leaves the player intersecting its opening sweep.
+    if (z < room.backZ + .35) return canWalkBalcony(x, z, state.balconyOpen, state.bathroomAngle, playerRadius);
     const lane = stairLane(x, z);
     return Math.abs(x) < room.halfWidth - playerRadius &&
       z > room.backZ + playerRadius &&
@@ -189,6 +195,32 @@
     return doorClearance(eye.x, eye.z, door, state.doorAngle) < 1.28;
   }
 
+  function nearBalconyDoor() {
+    return !state.seated && !state.onBed && !onStairs() &&
+      Math.abs(eye.z + 6.15) < 1.15 && Math.abs(eye.x) < 1.12;
+  }
+
+  function nearBathroomDoor() {
+    return !state.seated && !state.onBed && !onStairs() &&
+      eye.z < -6.65 && doorClearance(eye.x, eye.z, bathroomDoor, state.bathroomAngle) < 1.28;
+  }
+
+  function toggleBalconyDoor() {
+    if (transition || !nearBalconyDoor()) return;
+    const end = state.balconyOpen === 0 ? 1 : 0;
+    if (!canSlideBalcony(eye.x, eye.z, state.balconyOpen, end, playerRadius)) {
+      message("先离开推拉门轨道，再开关阳台门");
+      return;
+    }
+    animate(state, { balconyOpen: end }, 560);
+  }
+
+  function toggleBathroomDoor() {
+    if (transition || !nearBathroomDoor()) return;
+    const end = state.bathroomAngle === 0 ? bathroomDoor.openAngle : 0;
+    if (canSwing(bathroomDoor, state.bathroomAngle, end)) animate(state, { bathroomAngle: end }, 480);
+  }
+
   function doorAction() {
     return state.doorAngle === 0 ? "open-door" : "close-door";
   }
@@ -235,6 +267,21 @@
       return;
     }
     animate(state.storageOpen, { [panel.index]: end }, panel.travel ? 340 : 390);
+  }
+
+  function nearFixture(fixture) {
+    return !state.seated && !state.onBed && !onStairs() && eye.x > -.15 && eye.z < -6.35 &&
+      Math.hypot(eye.x - fixture.x, eye.z - (fixture.z + (fixture.kind === "mirror" ? .2325 : 0))) < 1.48;
+  }
+
+  function toggleFixture(fixture) {
+    if (transition || !nearFixture(fixture)) return;
+    if (fixture.kind === "lid") animate(state, { washerOpen: state.washerOpen === 0 ? 1 : 0 }, 520);
+    else {
+      const start = state.mirrorOpen[fixture.index], end = start === 0 ? 1 : 0;
+      if (canSwing(fixture, start * fixture.openAngle, end * fixture.openAngle))
+        animate(state.mirrorOpen, { [fixture.index]: end }, 450);
+    }
   }
 
   function slideChair(chair) {
@@ -481,6 +528,8 @@
   }
 
   const commands = {
+    "balcony-door": { key: "E", label: () => state.balconyOpen === 0 ? "打开阳台推拉门" : "关闭阳台推拉门", run: toggleBalconyDoor },
+    "bathroom-door": { key: "E", label: () => state.bathroomAngle === 0 ? "打开卫浴间门" : "关闭卫浴间门", run: toggleBathroomDoor },
     "open-door": { key: "E", label: "打开大门", run: toggleDoor },
     "close-door": { key: "E", label: "关闭大门", run: toggleDoor },
     stand: { key: "C", label: "起身", run: stand },
@@ -541,6 +590,11 @@
   function canReach(point) {
     return (!state.seated || point.seatedAt === state.seated) && point.near();
   }
+
+  const fixtureCommands = new Map(balconyFixtures.map(fixture => [fixture.id, {
+    key: "E", label: () => ((fixture.kind === "lid" ? state.washerOpen : state.mirrorOpen[fixture.index]) > 0 ? "合上" : "打开") + fixture.label,
+    run: () => toggleFixture(fixture)
+  }]));
 
   function updateHud(now) {
     overviewButton.disabled = Boolean(transition) || !computer.hidden;
@@ -611,6 +665,20 @@
       }
     }
     return hitDistance(direction, target, origin);
+  }
+
+  function hitFixture(ray, fixture) {
+    if (fixture.kind === "mirror") return hitDoor(ray, fixture, fixture.openAngle * state.mirrorOpen[fixture.index]);
+    const origin = { ...intoDoorSpace(eye.x - fixture.x, eye.z - fixture.z, fixture.yaw), y: eye.y - fixture.y };
+    const direction = { ...intoDoorSpace(ray.x, ray.z, fixture.yaw), y: ray.y };
+    const angle = fixture.openAngle * state.washerOpen, c = Math.cos(angle), s = Math.sin(angle);
+    for (const vector of [origin, direction]) {
+      const { y, z } = vector;
+      vector.y = y * c + z * s;
+      vector.z = -y * s + z * c;
+    }
+    return hitDistance(direction, { x: 0, y: 0, z: fixture.depth / 2,
+      hx: fixture.width / 2, hy: fixture.thickness / 2 + .012, hz: fixture.depth / 2 }, origin);
   }
 
   function targetUpperBed(ray, stair) {
@@ -687,6 +755,20 @@
       nearest = hitDoor(ray, door, state.doorAngle);
       if (Number.isFinite(nearest)) selected = commands[doorAction()];
     }
+    if (nearBalconyDoor()) {
+      for (const panel of balconyPanels(state.balconyOpen)) {
+        const distance = hitDistance(ray, panel);
+        if (distance < nearest) { nearest = distance; selected = commands["balcony-door"]; }
+      }
+    }
+    if (nearBathroomDoor()) {
+      const distance = hitDoor(ray, bathroomDoor, state.bathroomAngle);
+      if (distance < nearest) { nearest = distance; selected = commands["bathroom-door"]; }
+    }
+    for (const fixture of balconyFixtures.filter(nearFixture)) {
+      const distance = hitFixture(ray, fixture);
+      if (distance < nearest) { nearest = distance; selected = fixtureCommands.get(fixture.id); }
+    }
     for (const target of targets) {
       const distance = hitDistance(ray, target);
       if (distance < nearest) {
@@ -760,6 +842,9 @@
     else if (state.onBed?.lying) sitUp();
     else if (state.onBed) message("对准床帘按 E，或按 B 整理被褥");
     else if (upperStair()) message("将准星对准床帘，或直接点它");
+    else if (nearBalconyDoor() && (!nearBathroomDoor() ||
+      Math.abs(eye.z + 6.15) < doorClearance(eye.x, eye.z, bathroomDoor, state.bathroomAngle))) toggleBalconyDoor();
+    else if (nearBathroomDoor()) toggleBathroomDoor();
     else if (!state.seated && nearDoor()) toggleDoor();
     else message("将准星对准物件，或直接点它");
   }
@@ -946,6 +1031,13 @@
     requestAnimationFrame(frame);
   }
   // ?demo=desk：演示与截图用，直接从电脑桌前坐下开始。
+  if (new URLSearchParams(location.search).get("demo") === "balcony") {
+    Object.assign(eye, { x: .43, y: standingY, z: -5.70, yaw: 0, pitch: -.10 });
+  }
+  if (new URLSearchParams(location.search).get("demo") === "fixtures") {
+    state.balconyOpen = 1;
+    Object.assign(eye, { x: .82, y: standingY, z: -7.18, yaw: -Math.PI / 2, pitch: -.10 });
+  }
   if (new URLSearchParams(location.search).get("demo") === "desk") {
     state.chairPositions[computerChair.index] = computerChair.pulled;
     state.seated = computerChair;

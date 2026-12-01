@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { box, group, tube } from "./parts.js";
+import { box, group, tube } from "../shared/parts.js";
 
 export function cabinetShell(parent, m, x, width, back, front, levels) {
   const thickness = .021;

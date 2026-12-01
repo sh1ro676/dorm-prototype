@@ -1,0 +1,7 @@
+{
+  "hda": "",
+  "hdaSize": 0,
+  "memoryMB": 128,
+  "state": "",
+  "_说明": "hda 和 state 仍然相对根目录 index.html 解析，不是相对 config/；也可填完整 URL。hdaSize 填镜像字节数（大于 32MB 时 v86 会分块请求）。镜像不要提交进仓库，详见 docs/windows-desktop.md。"
+}
