@@ -121,6 +121,7 @@ kbd {
   font-size: 13px;
   pointer-events: none;
 }
+.laundry-hud { bottom: max(64px, calc(env(safe-area-inset-bottom) + 64px)); }
 button {
   pointer-events: auto;
   border: 1px solid #a7cbd760;

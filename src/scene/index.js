@@ -19,6 +19,7 @@ import { buildDeskInteraction, deskPosition } from "../desktop/desk-model.js";
 import { buildBalcony } from "../balcony/index.js";
 import { balcony } from "../balcony/layout.js";
 export { balcony, balconyPanels, bathroomDoor, balconyFixtures, washerLid, mirrorDoors, canWalkBalcony, canSlideBalcony } from "../balcony/layout.js";
+export { laundryLayout, washDuration } from "../balcony/laundry.js";
 export { clearDeskOsImage, createDeskOs, deskOsInfo, saveDeskOsImage } from "../desktop/desk-os.js";
 
 export const room = { halfWidth: 1.95, frontZ: .568, backZ: -6.20, height: 2.92, entryHalfWidth: .50 };
@@ -333,6 +334,8 @@ export function context(canvas) {
     const resized = width !== nextWidth || height !== nextHeight || density !== nextDensity;
     const shadowPose = [...state.chairPositions, state.book, state.doorAngle, state.balconyOpen, state.bathroomAngle,
       state.washerOpen, ...(state.mirrorOpen ?? []), state.ceilingOn, state.computerLampOn,
+      state.laundry?.bucket ?? 0, state.laundry?.carrying ?? 0, state.laundry?.washer ?? 0,
+      state.laundry?.wash ?? 0, state.laundry?.drying ?? 0,
       ...state.storageOpen, ...state.bedCurtains.flatMap(curtains => [curtains.aisle, curtains.stair]), ...state.bedding];
     const frame = [eye.x, eye.y, eye.z, eye.pitch, eye.yaw, state.screenOn, state.ink, state.deskLampOn,
       state.overview, state.overviewYaw, state.overviewPitch, state.osTick || 0, ...shadowPose];

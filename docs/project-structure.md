@@ -8,6 +8,7 @@
 | --- | --- |
 | 房间结构、场景组合、镜头、灯光与渲染 | [scene/index.js](../src/scene/index.js) |
 | 阳台、卫浴、洗漱台、洗衣机模型 | [balcony/index.js](../src/balcony/index.js) |
+| 洗衣流程道具：桶里的脏衣服、洗衣液瓶、内桶衣物、晾衣杆与挂衣 | [balcony/laundry.js](../src/balcony/laundry.js) |
 | 下凹蹲厕、可开盖洗衣机、镜柜与牙具、水桶 | [balcony/fixtures.js](../src/balcony/fixtures.js) |
 | 阳台尺寸、门与固定设施的碰撞规则 | [balcony/layout.js](../src/balcony/layout.js) |
 | 桌椅、台阶等家具 | [furniture/furniture.js](../src/furniture/furniture.js) |

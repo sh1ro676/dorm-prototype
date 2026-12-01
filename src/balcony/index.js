@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { box, cylinder, group, mesh, tube } from "../shared/parts.js";
 import { balcony, balconyPanels, bathroomDoor, slidingDoor, squatPan } from "./layout.js";
 import { buildSquatPan, buildWasher, buildMirrorCabinet, buildBuckets } from "./fixtures.js";
+import { buildLaundry } from "./laundry.js";
 
 function floor(parent, m) {
   const slab = new THREE.Shape();
@@ -212,6 +213,10 @@ export function buildBalcony(solids, enclosure, scene, materials) {
     toothbrush: ["#e4e5df", "#c7d7d5", "#d1c5cb"].map(c => mat(c, .35)),
     brush: mat("#e6e9ce", .7), toothpaste: mat("#b5dfe6", .4), pasteLabel: mat("#6bbabe", .5),
     bucket: ["#c7463c", "#4c8294"].map(c => mat(c, .38)),
+    laundry: color => new THREE.MeshStandardMaterial({ color, roughness: .9, side: THREE.DoubleSide }),
+    detergentBody: mat("#a8cfdf", .34), detergentCap: mat("#3f7f93", .45), detergentLabel: mat("#e8f2f4", .62),
+    rod: mat("#b9c0bd", .35, { metalness: .72 }), rodBracket: mat("#9aa3a1", .4, { metalness: .6 }),
+    hanger: mat("#c9d0d2", .3, { metalness: .7 }),
     frosted: mat("#c5dcda", .45),
     glass: new THREE.MeshPhysicalMaterial({ color: "#d5e5e8", roughness: .14, transparent: true,
       opacity: .10, depthWrite: false, side: THREE.DoubleSide })
@@ -223,6 +228,7 @@ export function buildBalcony(solids, enclosure, scene, materials) {
   const washer = buildWasher(solids, scene, m);
   const cabinet = buildMirrorCabinet(solids, scene, m);
   buildBuckets(solids, m);
+  const laundry = buildLaundry(scene, m);
   const light = new THREE.PointLight("#e8e6db", 5, 4.0, 2);
   light.position.set(.30, 2.58, -7.38);
   scene.add(light);
@@ -236,6 +242,7 @@ export function buildBalcony(solids, enclosure, scene, materials) {
       bath.rotation.y = bathroomDoor.yaw + (state.bathroomAngle ?? 0);
       washer.setOpen(state.washerOpen ?? 0);
       cabinet.update(state.mirrorOpen, state.overview);
+      laundry.update(state);
     }
   };
 }
