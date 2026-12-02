@@ -336,9 +336,10 @@ export function context(canvas) {
       ...(state.bathroomAngles ?? [0, 0]),
       state.washerOpen, ...(state.mirrorOpen ?? []), state.ceilingOn, state.computerLampOn,
       state.laundry?.bucket ?? 0, state.laundry?.carrying ?? 0, state.laundry?.washer ?? 0,
-      state.laundry?.wash ?? 0, state.laundry?.drying ?? 0,
+      state.laundry?.bottle ?? 1, state.laundry?.drying ?? 0,
       ...state.storageOpen, ...state.bedCurtains.flatMap(curtains => [curtains.aisle, curtains.stair]), ...state.bedding];
     const frame = [eye.x, eye.y, eye.z, eye.pitch, eye.yaw, state.screenOn, state.ink, state.deskLampOn,
+      state.laundry?.wash ?? 0,
       state.overview, state.overviewYaw, state.overviewPitch, state.osTick || 0, ...shadowPose];
     if (!capture && !desksDirty && !resized && previousFrame?.every((value, index) => value === frame[index])) return;
     previousFrame = frame;
@@ -369,7 +370,7 @@ export function context(canvas) {
     cameraGrip.visible = !state.overview && !capture;
     chairModels.forEach((model, index) => { model.position.x = state.chairPositions[index]; });
     entrance.rotation.y = state.doorAngle;
-    balconyModel.update(state);
+    balconyModel.update(state, eye);
     storage.setOpen(state.storageOpen);
     for (const bed of beds) {
       const curtains = state.bedCurtains[bed.index];

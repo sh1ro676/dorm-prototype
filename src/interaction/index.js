@@ -69,6 +69,7 @@ import { createDeskActivities } from "./desk-activities.js";
   state.bedding = beds.map(() => 0);
   const activities = deskThemes ? createDeskActivities(deskThemes, {
     capturePhoto: () => capturePhoto(eye, state, performance.now()), message,
+    isHandsBusy: () => state.laundry.carrying !== 0,
     onOpen: () => { keyDown.clear(); setHelp(false); statusUntil = 0; }
   }) : null;
 
@@ -303,8 +304,13 @@ import { createDeskActivities } from "./desk-activities.js";
 
   function toggleFixture(fixture) {
     if (transition || !nearFixture(fixture)) return;
-    if (fixture.kind === "lid") animate(state, { washerOpen: state.washerOpen === 0 ? 1 : 0 }, 520);
-    else {
+    if (fixture.kind === "lid") {
+      if (state.laundry.washStart !== null) {
+        message("洗衣机正在洗涤，等洗完再开盖");
+        return;
+      }
+      animate(state, { washerOpen: state.washerOpen === 0 ? 1 : 0 }, 520);
+    } else {
       const start = state.mirrorOpen[fixture.index], end = start === 0 ? 1 : 0;
       if (canSwing(fixture, start * fixture.openAngle, end * fixture.openAngle))
         animate(state.mirrorOpen, { [fixture.index]: end }, 450);
@@ -322,6 +328,19 @@ import { createDeskActivities } from "./desk-activities.js";
   function takeDirtyClothes() {
     const laundry = state.laundry;
     if (transition || !nearLaundry(laundryLayout.bucket.x, laundryLayout.bucket.z, 1.4)) return;
+    if (laundry.carrying === 1 && laundry.bucket === 0) {
+      laundry.bucket = 1;
+      laundry.carrying = 0;
+      message("把脏衣服放回红桶");
+      return;
+    }
+    if (laundry.carrying === 2 && laundry.bucket === 0) {
+      laundry.bucket = 1;
+      laundry.carrying = 0;
+      message("洗好的衣服已收好，红桶已备好下一批待洗衣服");
+      return;
+    }
+    if (activities?.holdingCamera) { message("手上还拿着相机，先回 3 号桌放回相机"); return; }
     if (laundry.carrying !== 0) { message("手上已经拿着东西了"); return; }
     if (laundry.bucket === 0) { message("桶里没有衣服了"); return; }
     laundry.bucket = 0;
@@ -333,12 +352,19 @@ import { createDeskActivities } from "./desk-activities.js";
   function takeDetergent() {
     const laundry = state.laundry;
     if (transition || !nearLaundry(laundryLayout.detergent.x, laundryLayout.detergent.z, 1.3)) return;
+    if (laundry.carrying === 3 && laundry.bottle === 0) {
+      laundry.bottle = 1;
+      laundry.carrying = 0;
+      message("把洗衣液放回台面");
+      return;
+    }
     if (laundry.detergent === 1) { message("洗衣液已经倒过了"); return; }
     if (laundry.bottle === 0) { message("洗衣液已经在手上了"); return; }
+    if (activities?.holdingCamera) { message("手上还拿着相机，先回 3 号桌放回相机"); return; }
     if (laundry.carrying !== 0) { message("手上已经拿着东西了，先放下再拿洗衣液"); return; }
     laundry.bottle = 0;
     laundry.carrying = 3;
-    message("拿起洗衣液：走到洗衣机旁按 E 倒进去");
+    message("拿起洗衣液：打开洗衣机盖后按 E 倒进去");
   }
 
   function pourDetergent() {
@@ -347,6 +373,10 @@ import { createDeskActivities } from "./desk-activities.js";
     if (laundry.carrying !== 3) { message("手上没有洗衣液"); return; }
     if (!nearLaundry(laundryLayout.washer.x, laundryLayout.washer.z, 1.5)) {
       message("走到洗衣机旁再倒洗衣液");
+      return;
+    }
+    if (state.washerOpen === 0) {
+      message("先按 E 打开洗衣机盖，再倒洗衣液");
       return;
     }
     laundry.carrying = 0;
@@ -391,9 +421,12 @@ import { createDeskActivities } from "./desk-activities.js";
     if (laundry.washStart !== null) { message("还在洗，稍等一下"); return; }
     if (laundry.washed !== 1) { message("衣服还没洗干净"); return; }
     if (state.washerOpen === 0) { message("先按 E 打开洗衣机盖"); return; }
+    if (activities?.holdingCamera) { message("手上还拿着相机，先回 3 号桌放回相机"); return; }
+    if (laundry.carrying !== 0) { message("手上已经拿着东西了，先放下再取衣服"); return; }
     laundry.washer = 0;
     laundry.washed = 0;
     laundry.wash = 0;
+    laundry.detergent = 0;
     laundry.carrying = 2;
     message("取出洗好的衣服：抬头把衣服晾到晾衣杆上");
   }
@@ -410,10 +443,11 @@ import { createDeskActivities } from "./desk-activities.js";
     const laundry = state.laundry;
     if (transition || !nearLaundry(laundryLayout.rod.x, laundryLayout.rod.z, 1.9)) return;
     if (laundry.drying === 1) {
+      if (activities?.holdingCamera) { message("手上还拿着相机，先回 3 号桌放回相机"); return; }
       if (laundry.carrying !== 0) { message("手上已经拿着东西了"); return; }
       laundry.drying = 0;
       laundry.carrying = 2;
-      message("把晾着的衣服收了下来");
+      message("把晾着的衣服收了下来（可再次晾起，或回红桶开始新一轮）");
       return;
     }
     if (laundry.carrying !== 2) {
@@ -455,6 +489,10 @@ import { createDeskActivities } from "./desk-activities.js";
 
   function sit(chair) {
     if (transition || state.seated || chairDistance(chair) >= chairReach || !chairIsPulled(chair)) return;
+    if (state.laundry.carrying !== 0) {
+      message("手上还拿着洗衣物品，先放回阳台再坐下");
+      return;
+    }
     animate(eye, { x: chair.pulled + chair.side * .015, y: 1.19, z: chair.z, yaw: turnToward(chair.yaw), pitch: -.235 },
       590, () => { state.seated = chair; });
   }
@@ -476,6 +514,10 @@ import { createDeskActivities } from "./desk-activities.js";
 
   function enterBed(bed) {
     if (transition || upperStair()?.side !== bed.side) return;
+    if (state.laundry.carrying !== 0) {
+      message("手上还拿着洗衣物品，先放回阳台再上床");
+      return;
+    }
     if (state.bedCurtains[bed.index].stair !== 1) {
       message("先拉开靠台阶的床帘，再上床");
       return;
@@ -701,7 +743,11 @@ import { createDeskActivities } from "./desk-activities.js";
       return;
     }
     osBusy = false;
-    await startDesktop();
+    if (state.seated === computerChair || !computer.hidden || osMode) {
+      await startDesktop();
+    } else {
+      message(`已保存镜像：${file.name}，坐到左侧电脑桌前按 1 启动`);
+    }
   }
 
   function writeHomework() {
@@ -788,23 +834,35 @@ import { createDeskActivities } from "./desk-activities.js";
   }
 
   const fixtureCommands = new Map(balconyFixtures.map(fixture => [fixture.id, {
-    key: "E", label: () => ((fixture.kind === "lid" ? state.washerOpen : state.mirrorOpen[fixture.index]) > 0 ? "合上" : "打开") + fixture.label,
+    key: "E", label: () => {
+      if (fixture.kind === "lid" && state.laundry.washStart !== null) return "洗衣机正在洗涤…";
+      return ((fixture.kind === "lid" ? state.washerOpen : state.mirrorOpen[fixture.index]) > 0 ? "合上" : "打开") + fixture.label;
+    },
     run: () => toggleFixture(fixture)
   }]));
 
   const laundryCommands = {
     bucket: {
       key: "E",
-      label: () => state.laundry.carrying !== 0 ? "手上已经拿着东西"
-        : state.laundry.bucket > 0 ? "从桶里拿出脏衣服" : "桶里没有衣服了",
+      label: () => {
+        const laundry = state.laundry;
+        if (laundry.carrying === 1 && laundry.bucket === 0) return "把脏衣服放回红桶";
+        if (laundry.carrying === 2 && laundry.bucket === 0) return "收好衣服并开始下一轮洗衣";
+        if (activities?.holdingCamera) return "先回 3 号桌放回相机";
+        return laundry.carrying !== 0 ? "手上已经拿着东西"
+          : laundry.bucket > 0 ? "从桶里拿出脏衣服" : "桶里没有衣服了";
+      },
       run: takeDirtyClothes
     },
     detergent: {
       key: "E",
       label: () => {
         const laundry = state.laundry;
+        if (laundry.carrying === 3 && laundry.bottle === 0) return "把洗衣液放回台面";
         if (laundry.detergent === 1) return "洗衣液已经倒过了";
         if (laundry.bottle === 0) return "洗衣液在手上";
+        if (activities?.holdingCamera) return "先回 3 号桌放回相机";
+        if (laundry.carrying !== 0) return "手上已经拿着东西";
         return "拿起洗衣液瓶";
       },
       run: takeDetergent
@@ -826,7 +884,7 @@ import { createDeskActivities } from "./desk-activities.js";
       key: "E",
       label: () => {
         const laundry = state.laundry;
-        if (laundry.carrying === 3) return "把洗衣液倒进洗衣机";
+        if (laundry.carrying === 3) return state.washerOpen > 0 ? "把洗衣液倒进洗衣机" : "先打开洗衣机盖再倒洗衣液";
         if (laundry.washStart !== null) return "洗涤中…";
         if (laundry.washer === 0) return "洗衣机控制面板";
         if (laundry.washed === 1) return "洗好了，打开盖子取出";
@@ -871,7 +929,7 @@ import { createDeskActivities } from "./desk-activities.js";
     feedback.hidden = now >= statusUntil || panelOpen;
     cameraHud.hidden = !activities?.holdingCamera || state.overview || panelOpen;
     if (!cameraHud.hidden) {
-      const cameraHint = state.seated?.index === 3 ? "P 拍照 · 1 放回相机" : "P 拍照";
+      const cameraHint = state.seated?.index === 3 ? "P 拍照 · 1 放回相机" : "P 拍照 · 回 3 号桌按 1 放回";
       if (cameraHud.textContent !== cameraHint) cameraHud.textContent = cameraHint;
     }
     laundryHud.hidden = state.overview || panelOpen || !state.laundry.carrying;
@@ -1150,9 +1208,10 @@ import { createDeskActivities } from "./desk-activities.js";
       return;
     }
     if (activities?.run(state.seated?.index, "L")) return;
+    if (!state.seated && activities?.toggleNearby(eye)) return;
     const light = roomPoints.find(point => point.key === "L" && canReach(point));
     if (light) light.run();
-    else message("走近墙上开关或书桌灯");
+    else message("走近墙上开关、书桌灯、风扇或加湿器");
   }
 
   const shortcuts = {

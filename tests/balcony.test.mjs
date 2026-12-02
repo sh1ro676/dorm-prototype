@@ -92,6 +92,11 @@ test("阳台模型可装配、合并，所有顶点有限，动态门位置与�
   root.traverse(child => { if (child.type === "Reflector") mirrors.push(child); });
   assert.equal(mirrors.length, 3);
   assert.ok(mirrors.every(mirror => !mirror.visible));
+  // 玩家远离阳台时关闭镜面反射渲染，走近后恢复。
+  model.update({ balconyOpen: 0, bathroomAngles: [0, 0], overview: false }, { x: 0, z: -2.0 });
+  assert.ok(mirrors.every(mirror => !mirror.visible));
+  model.update({ balconyOpen: 0, bathroomAngles: [0, 0], overview: false }, { x: .4, z: -6.8 });
+  assert.ok(mirrors.every(mirror => mirror.visible));
 });
 
 test("阳台门外侧边框加宽，右扇拉手的凹槽在边框内", () => {
@@ -464,4 +469,69 @@ test("真实交互代码：桶里拿衣服 → 放进洗衣机 → 洗衣液 →
   app.frame(20000);
   assert.equal(laundry().drying, 0);
   assert.equal(laundry().carrying, 2);
+  assert.equal(laundry().detergent, 0);
+
+  // 8) 把收好的衣服放回红桶后，状态复位，可重新开始下一轮洗衣
+  Object.assign(app.eye, { x: .38, z: -6.94 });
+  aimAt(app, laundryLayout.bucket.x, .42, laundryLayout.bucket.z);
+  assert.equal(app.targetAt().label(), "收好衣服并开始下一轮洗衣");
+  app.key("KeyE");
+  app.frame(21000);
+  assert.equal(laundry().carrying, 0);
+  assert.equal(laundry().bucket, 1);
+});
+
+test("真实交互代码：合盖时不能倒洗衣液，洗涤运转中不能开盖，手持物品可放回", async () => {
+  const app = await interactionHarness("laundry");
+  const laundry = () => app.state.laundry;
+  const feedback = () => app.elements.get("feedback").textContent;
+
+  // 拿脏衣服再放回红桶
+  aimAt(app, laundryLayout.bucket.x, .42, laundryLayout.bucket.z);
+  app.key("KeyE");
+  app.frame(500);
+  assert.equal(laundry().carrying, 1);
+  assert.equal(app.targetAt().label(), "把脏衣服放回红桶");
+  app.key("KeyE");
+  app.frame(1000);
+  assert.equal(laundry().carrying, 0);
+  assert.equal(laundry().bucket, 1);
+
+  // 拿起洗衣液：合盖时对控制面板不能隔空倒入，且可放回台面
+  Object.assign(app.eye, { x: 1.02, z: -6.62 });
+  aimAt(app, laundryLayout.detergent.x, laundryLayout.detergent.y + .18, laundryLayout.detergent.z);
+  app.key("KeyE");
+  app.frame(1500);
+  assert.equal(laundry().carrying, 3);
+  Object.assign(app.eye, { x: 1.02, z: -8.12 });
+  aimAt(app, laundryLayout.panel.x, laundryLayout.panel.y, laundryLayout.panel.z);
+  assert.equal(app.targetAt().label(), "先打开洗衣机盖再倒洗衣液");
+  app.key("KeyE");
+  app.frame(2000);
+  assert.equal(laundry().detergent, 0);
+  assert.equal(laundry().carrying, 3);
+  assert.match(feedback(), /打开洗衣机盖/);
+  Object.assign(app.eye, { x: 1.02, z: -6.62 });
+  aimAt(app, laundryLayout.detergent.x, laundryLayout.detergent.y + .18, laundryLayout.detergent.z);
+  assert.equal(app.targetAt().label(), "把洗衣液放回台面");
+  app.key("KeyE");
+  app.frame(2500);
+  assert.equal(laundry().carrying, 0);
+  assert.equal(laundry().bottle, 1);
+
+  // 洗涤运转中禁止掀开洗衣机盖
+  laundry().washer = 1;
+  laundry().detergent = 1;
+  app.state.washerOpen = 0;
+  Object.assign(app.eye, { x: 1.02, z: -8.12 });
+  aimAt(app, laundryLayout.panel.x, laundryLayout.panel.y, laundryLayout.panel.z);
+  app.key("KeyE");
+  app.frame(3000);
+  assert.notEqual(laundry().washStart, null);
+  aimAt(app, 1.555, washerLid.y, washerLid.z);
+  assert.equal(app.targetAt().label(), "洗衣机正在洗涤…");
+  app.key("KeyE");
+  app.frame(3500);
+  assert.equal(app.state.washerOpen, 0);
+  assert.match(feedback(), /正在洗涤/);
 });

@@ -255,16 +255,21 @@ export function createDeskOs(options = {}) {
   }
 
   // v86 在图形模式下画 canvas，纯文本模式（BIOS 自检、DOS）则写进一个 div。
-  function paintTextMode() {
+  function paintTextTo(targetContext, targetWidth, targetHeight) {
     const text = (textScreen?.textContent || "").replace(/\s+$/, "");
     if (!text) return false;
-    context.fillStyle = "#000000";
-    context.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-    context.fillStyle = "#d9d9d9";
-    context.font = "10px Consolas, 'Courier New', monospace";
-    context.textBaseline = "top";
+    targetContext.fillStyle = "#05080a";
+    targetContext.fillRect(0, 0, targetWidth, targetHeight);
+    targetContext.fillStyle = "#d9d9d9";
+    const compact = targetWidth <= 600;
+    const padX = compact ? 8 : Math.max(16, Math.round(targetWidth * .05));
+    const padY = compact ? 8 : Math.max(56, Math.round(targetHeight * .09));
+    const lineHeight = compact ? 11 : Math.max(14, Math.floor((targetHeight - padY * 2) / 25));
+    const fontSize = compact ? 10 : Math.max(12, Math.min(Math.floor(lineHeight * .86), Math.floor((targetWidth - padX * 2) / 50)));
+    targetContext.font = `${fontSize}px Consolas, 'Courier New', monospace`;
+    targetContext.textBaseline = "top";
     text.split("\n").slice(0, 25).forEach((line, index) => {
-      context.fillText(line.replace(/\s+$/, "").slice(0, 84), 8, 8 + index * 11);
+      targetContext.fillText(line.replace(/\s+$/, "").slice(0, 84), padX, padY + index * lineHeight);
     });
     return true;
   }
@@ -279,7 +284,7 @@ export function createDeskOs(options = {}) {
     pendingPaint = false;
     // 画布还是 HTML 默认的 300×150 时说明还没进图形模式，改画文本。
     if (width <= 320 && height <= 200) {
-      if (!paintTextMode() && !width) return false;
+      if (!paintTextTo(context, SCREEN_WIDTH, SCREEN_HEIGHT) && !width) return false;
     } else {
       context.fillStyle = "#000000";
       context.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -377,25 +382,31 @@ export function createDeskOs(options = {}) {
       emulator = null;
     }
     screen = null;
+    textScreen = null;
     container.replaceChildren();
     report("idle", "");
   }
 
   // 把模拟器画面铺满整屏视图；进入全屏电脑模式时用这个，不再渲染 3D 场景。
   function paintScreen(target) {
-    const source = screen;
-    if (!source || !source.width || !source.height) return false;
+    if (!screen && !textScreen) return false;
     const width = target.width, height = target.height;
     if (!width || !height) return false;
     const display = target.getContext("2d", { alpha: false });
+    const sourceWidth = screen?.width || 0, sourceHeight = screen?.height || 0;
+    // 刚开机或 DOS 文本阶段优先绘制文本层，避免全屏黑屏。
+    if (sourceWidth <= 320 && sourceHeight <= 200) {
+      if (paintTextTo(display, width, height)) return true;
+      if (!sourceWidth || !sourceHeight) return false;
+    }
     display.fillStyle = "#05080a";
     display.fillRect(0, 0, width, height);
-    const scale = Math.min(width / source.width, height / source.height);
-    const drawWidth = Math.round(source.width * scale);
-    const drawHeight = Math.round(source.height * scale);
-    display.drawImage(source, Math.round((width - drawWidth) / 2),
+    const scale = Math.min(width / sourceWidth, height / sourceHeight);
+    const drawWidth = Math.round(sourceWidth * scale);
+    const drawHeight = Math.round(sourceHeight * scale);
+    display.drawImage(screen, Math.round((width - drawWidth) / 2),
       Math.round((height - drawHeight) / 2), drawWidth, drawHeight);
-    if (status === "booting" && source.width >= 320 && source.height >= 240) report("running", "真系统运行中");
+    if (status === "booting" && sourceWidth >= 320 && sourceHeight >= 240) report("running", "真系统运行中");
     return true;
   }
 

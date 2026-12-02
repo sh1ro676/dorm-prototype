@@ -3,6 +3,7 @@ import { createDeskGame } from "./desk-game.js";
 
 const focusLength = 25 * 60 * 1000;
 const storageKey = "dorm-creative-desk-v1";
+const photoStorageKey = "dorm-polaroid-photos-v1";
 const musicModes = [null, "lofi", "rain"];
 const musicLabels = ["唱机关", "播放 Lo-fi", "播放雨声"];
 
@@ -193,7 +194,23 @@ function photoBoard(surface, records) {
   surface.touch();
 }
 
-export function createDeskActivities(themes, { capturePhoto, message, onOpen }) {
+function readPhotos() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(photoStorageKey));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(item => typeof item?.url === "string" && item.url.startsWith("data:image/")).slice(0, 6);
+  } catch { return []; }
+}
+
+function writePhotos(records) {
+  try {
+    localStorage.setItem(photoStorageKey, JSON.stringify(records.map(({ url, date }) => ({ url, date }))));
+  } catch {
+    // 隐私模式或存储空间不足时退回仅内存保存
+  }
+}
+
+export function createDeskActivities(themes, { capturePhoto, message, onOpen, isHandsBusy }) {
   const get = id => document.getElementById(id);
   const dialog = get("desk-panel"), title = get("desk-panel-title");
   const sections = { game: get("desk-game"), journal: get("desk-journal"), photo: get("desk-photo") };
@@ -207,6 +224,13 @@ export function createDeskActivities(themes, { capturePhoto, message, onOpen }) 
   music.game.canvas.setAttribute("aria-label", "贪吃蛇棋盘");
   const game = createDeskGame(music.game, value => { get("desk-game-score").textContent = value; });
   journalDrawing(creative.drawing, dialog, get);
+  for (const saved of readPhotos()) {
+    const image = new Image();
+    const record = { image, url: saved.url, date: typeof saved.date === "string" ? saved.date : "" };
+    records.push(record);
+    image.onload = () => photoBoard(creative.photos, records);
+    image.src = saved.url;
+  }
   photoBoard(creative.photos, records);
   get("desk-game-restart").addEventListener("click", game.reset);
   for (const button of get("desk-game-controls").querySelectorAll("button")) {
@@ -240,9 +264,13 @@ export function createDeskActivities(themes, { capturePhoto, message, onOpen }) 
   nextPhoto.addEventListener("click", () => showPhoto(selectedPhoto + 1));
 
   function toggleCamera() {
+    if (!holdingCamera && isHandsBusy?.()) {
+      message("手上还拿着洗衣物品，先放回阳台再拿相机");
+      return;
+    }
     holdingCamera = !holdingCamera;
     creative.holdCamera(holdingCamera);
-    message(holdingCamera ? "已拿起相机 · 按 P 拍照" : "相机已放回桌上");
+    message(holdingCamera ? "已拿起相机 · 按 P 拍照，回 3 号桌按 1 放回" : "相机已放回桌上");
   }
 
   function shoot() {
@@ -254,6 +282,7 @@ export function createDeskActivities(themes, { capturePhoto, message, onOpen }) 
     const record = { image, url, date: new Date().toLocaleDateString() };
     records.unshift(record);
     if (records.length > creative.photoTargets.length) records.pop();
+    writePhotos(records);
     image.onload = () => photoBoard(creative.photos, records);
     image.src = url;
     message("已贴到照片墙，点击相片可放大");
@@ -293,7 +322,14 @@ export function createDeskActivities(themes, { capturePhoto, message, onOpen }) 
   };
   const hints = { 1: "1 唱机 · 2 掌机 · L 风扇", 2: "1 番茄钟 · 2 翻书 · L 台灯" };
   const cameraTarget = creative.targets.camera;
-  const pickup = { ...cameraTarget, command: { id: "camera-pickup", key: "1", label: "拿起相机", run: toggleCamera } };
+  const cameraSpot = {
+    ...cameraTarget,
+    command: { id: "camera-pickup", key: "1", label: () => holdingCamera ? "放回相机" : "拿起相机", run: toggleCamera }
+  };
+  const standingSwitchTargets = [
+    { ...music.targets.fan, command: { key: "L", label: "开关小风扇", run: commands[1].L.action } },
+    { ...creative.targets.humidifier, command: { key: "L", label: "开关加湿器", run: commands[3].L.action } }
+  ];
   const roomTargets = Object.fromEntries(Object.entries(commands).map(([chair, set]) => [chair,
     Object.entries(set).filter(([, command]) => command.point).map(([key, command]) => ({ ...command.point,
       command: { key: key === "brew" ? "E" : key, label: command.label, run: command.action } }))]));
@@ -318,14 +354,30 @@ export function createDeskActivities(themes, { capturePhoto, message, onOpen }) 
       if (command) command.action();
       return Boolean(command);
     },
+    toggleNearby(eye) {
+      let best = null, distance = 1.35;
+      for (const item of standingSwitchTargets) {
+        const d = Math.hypot(eye.x - item.x, eye.z - item.z);
+        if (d < distance) { distance = d; best = item; }
+      }
+      if (best) best.command.run();
+      return Boolean(best);
+    },
     targets(chair, eye) {
       const targets = roomTargets[chair] ?? [];
-      const nearby = chair === undefined && Math.hypot(eye.x - cameraTarget.x, eye.z - cameraTarget.z) < 1.35;
-      if (chair !== 3) return nearby && !holdingCamera ? [pickup] : targets;
-      return [...targets, ...(holdingCamera ? [] : [pickup]), ...records.map((_, index) => ({ ...creative.photoTargets[index],
+      if (chair === undefined) {
+        const standing = [];
+        if (Math.hypot(eye.x - cameraTarget.x, eye.z - cameraTarget.z) < 1.35) standing.push(cameraSpot);
+        for (const item of standingSwitchTargets) {
+          if (Math.hypot(eye.x - item.x, eye.z - item.z) < 1.35) standing.push(item);
+        }
+        return standing;
+      }
+      if (chair !== 3) return targets;
+      return [...targets, cameraSpot, ...records.map((_, index) => ({ ...creative.photoTargets[index],
         command: { key: "E", label: "查看拍立得", run: () => showPhoto(index) } }))];
     },
-    hint(chair) { return chair === 3 ? (holdingCamera ? "2 画板 · L 加湿器" : "1 拿相机 · 2 画板 · L 加湿器") : hints[chair]; },
+    hint(chair) { return chair === 3 ? (holdingCamera ? "1 放回相机 · 2 画板 · L 加湿器" : "1 拿相机 · 2 画板 · L 加湿器") : hints[chair]; },
     update
   };
 }

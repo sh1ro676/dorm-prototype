@@ -262,14 +262,14 @@ export function buildBalcony(solids, enclosure, scene, materials) {
     box(enclosure, m.ceramic, -1.20, 2.88, z, .23, .06, .23, .025);
   }
   return {
-    update(state) {
+    update(state, eye) {
       leaves[1].position.x = balconyPanels(state.balconyOpen ?? 0)[1].x;
       const angles = state.bathroomAngles ?? [0, 0];
       bathDoors.forEach((bath, index) => {
         bath.rotation.y = bathroomDoors[index].yaw + (angles[index] ?? 0);
       });
       washer.setOpen(state.washerOpen ?? 0);
-      cabinet.update(state.mirrorOpen, state.overview);
+      cabinet.update(state.mirrorOpen, state.overview, eye);
       laundry.update(state);
     }
   };

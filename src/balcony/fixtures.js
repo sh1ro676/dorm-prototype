@@ -167,9 +167,10 @@ export function buildMirrorCabinet(solids, scene, m) {
       finally { reflectors.forEach((part, i) => { part.visible = visibility[i]; }); }
     };
   }
-  return { update(progress, overview) {
+  return { update(progress, overview, eye) {
     doors.forEach((door, i) => { door.rotation.y = mirrorDoors[i].yaw + mirrorDoors[i].openAngle * (progress?.[i] ?? 0); });
-    for (const mirror of reflectors) mirror.visible = !overview;
+    const showMirrors = !overview && (!eye || eye.z < -4.5);
+    for (const mirror of reflectors) mirror.visible = showMirrors;
   } };
 }
 
